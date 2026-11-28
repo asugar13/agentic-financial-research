@@ -105,7 +105,7 @@ The current direction is an **Exa-powered event radar for retail brokers**: a po
 
 ## Layout
 
-- `src/financial_research/radar.py`: watchlist scans (one Exa structured search per company), price moves against SPY, price history, and the file cache.
+- `src/financial_research/radar.py`: watchlist scans (up to four Exa searches per company), price moves against SPY, price history, and the file cache. `news_coverage.py` splits the date windows and records retrieval/extraction counts.
 - `src/financial_research/web.py`: FastAPI app. `/api/config`, `/api/prices`, `/api/scan`, `/api/runs` (agent runs); serves `frontend/dist`.
 - Research agent: `workflow.py`, `tools.py`, `research_model.py`, `bedrock_model.py`, `ollama_model.py`, `news.py`, `prices.py`, `macro.py`, `quant.py`, `runner.py`.
 - `frontend/src`: `main.tsx` (tabs, shared watchlist and scan, error boundaries), `Portfolio.tsx` and `PriceChart.tsx`, `Radar.tsx`, `ResearchForm.tsx` and `ResearchRun.tsx` (custom research and agent runs), `watchlist.ts` (shared helpers), `api.ts` (types).
@@ -121,15 +121,15 @@ The current direction is an **Exa-powered event radar for retail brokers**: a po
 
 ## How the event radar works, and why
 
-- One Exa `/search` per company: `type: "auto"`, `category: "news"`, a published-date window, 10 results, and `outputSchema` = `EVENT_SCHEMA` (`reported_date`, `scheduled_date`, `category`, `headline`, `why_it_matters`). Exa allows at most 10 properties and 2 nesting levels; a test guards this.
+- Company and shared market scans use up to four non-overlapping date windows: one search for a seven-day lookback, four for 30 or 90 days. Each request uses `auto`, `news`, highlights, a date-scoped system prompt, and structured output. The page limit applies per request; Exa allows at most 10 schema properties and 2 nesting levels. Saved `coverage` lists the per-window page/event counts and reported cost.
 - `auto`, not `deep`: in testing, `deep` merged several events into one row, and it costs $0.012 per search instead of $0.007.
 - `category: "news"` stays: without it, law-firm solicitations and aggregator pages appeared, and dates got worse.
 - Each event's sources and confidence come from Exa's per-field `grounding`; an event's confidence is its weakest field's.
 - The search uses the company name from Yahoo's metadata (`longName`) to avoid ambiguous tickers.
 - Price moves start from `reported_date`, when the news became public. A future `scheduled_date` marks the event as upcoming. Exa occasionally takes a later article's date.
 - A price move runs from the last close before the news to the first close after it, minus SPY over the same days. Events close together share a window; it shows a reaction, not a cause.
-- Cache: JSON per kind, ticker, and lookback under `runs/cache/v{CACHE_VERSION}/`. Events are reused for 12 hours and prices for 30 minutes. If a live call fails, the last good copy is served with a notice. Failed scans are never cached. Bump `CACHE_VERSION` when a cached shape changes.
-- Cost: about $0.007 per company per scan.
+- Cache: JSON per kind, ticker, and lookback under `runs/cache/v{CACHE_VERSION}/` (currently v2). Events are reused for 12 hours and prices for 30 minutes. If any window fails, the last complete scan is served with a notice; partial scans are never cached. Bump `CACHE_VERSION` when a cached shape or retrieval strategy changes.
+- Cost: about $0.007 per 10-page request or $0.022 per 25-page request. A 30- or 90-day scan uses four requests per company plus four shared market requests; the UI shows estimates. Exact headline repeats on the same date are merged, but semantic duplicates and incorrect first-public dates can remain.
 
 ## Open items and reminders
 

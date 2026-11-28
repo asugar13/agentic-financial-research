@@ -58,9 +58,18 @@ def test_rows_keep_citations_and_weakest_confidence_and_flag_scheduled_future_ev
 
 
 def test_malformed_rows_are_skipped_and_unknown_categories_become_other():
-    rows = [row(category="rumour"), row(day="not a date"), "not a row", row(headline="")]
+    rows = [row(category="rumour"), row(day="not a date"), "not a row", row(headline=""), row(headline="   ")]
     events = radar.parse_events(output(rows), start=START, end=END)
     assert len(events) == 1 and events[0].category == "other" and events[0].sources == []
+
+
+def test_exact_repeats_merge_sources_without_merging_distinct_events_on_the_same_day():
+    rows = [row(headline="Revenue rose 20%."), row(headline="REVENUE rose 20%!"), row(headline="New guidance issued.")]
+    entries = [*grounding(0), *grounding(1, "medium", "https://news.example.com/earnings")]
+    events = radar.parse_events(output(rows, entries), start=START, end=END)
+    assert len(events) == 2
+    assert events[0].confidence == "medium" and len(events[0].sources) == 2
+    assert events[1].headline == "New guidance issued."
 
 
 def test_reaction_spans_the_close_before_to_the_first_close_after_the_event():
@@ -89,7 +98,8 @@ def services(monkeypatch):
             searches.append((query, options))
             if "Failing" in query:
                 raise ValueError("HTTP 402 response body with account details")
-            return SimpleNamespace(output=output([row()], grounding(0)))
+            return SimpleNamespace(output=output([row()], grounding(0)), results=[SimpleNamespace(url="https://news.example/q3")],
+                                   cost_dollars={"total": 0.007})
 
     def fetch(request, symbol):
         if symbol == "NOPE":
@@ -111,7 +121,14 @@ def test_scan_searches_by_company_name_with_dates_and_schema(services):
     assert nope.name is None and nope.events[0].reaction is None
     query, options = next(search for search in services if search[0].startswith("Acme Corp (ACME)"))
     assert options["output_schema"] == radar.EVENT_SCHEMA and options["type"] == "auto" and options["category"] == "news"
-    assert options["start_published_date"].startswith("2026-10-28") and options["end_published_date"].startswith("2026-11-28")
+    assert options["start_published_date"].startswith("2026-10-28") and options["end_published_date"].startswith("2026-11-05")
+    assert options["contents"] == {"highlights": True}
+    assert "Acme Corp (ACME)" in options["objective"]
+    assert "2026-10-28 through 2026-11-04" in options["system_prompt"]
+    assert len(acme.coverage) == 4 and sum(window.retained_events for window in acme.coverage) == 1
+    assert sum(window.retrieved_pages for window in acme.coverage) == 4
+    assert sum(window.discarded_events for window in acme.coverage) == 3
+    assert sum(window.cost_usd for window in acme.coverage) == pytest.approx(0.028)
     assert any(search[0].startswith("NOPE stock") for search in services)
 
 
@@ -168,6 +185,25 @@ def test_a_failed_live_search_falls_back_to_the_last_good_scan(services, clock, 
     assert company.stale and company.error is None and company.events
 
 
+def test_a_failed_window_never_caches_a_partially_searched_company(services, tmp_path, monkeypatch):
+    from exa_py import Exa
+
+    search = Exa.search
+    calls = []
+
+    def fail_second_window(self, query, **options):
+        calls.append(options)
+        if len(calls) == 2:
+            raise TimeoutError("Private provider response")
+        return search(self, query, **options)
+
+    monkeypatch.setattr(Exa, "search", fail_second_window)
+    cache = radar.ScanCache(tmp_path)
+    company = radar.scan_watchlist(["ACME"], today=END, cache=cache).companies[0]
+    assert company.error and not company.events and len(calls) == 2
+    assert cache.read("events", "ACME", 30, radar.CompanyScan) is None
+
+
 def test_failed_scans_and_unreadable_files_are_never_served(services, clock, tmp_path):
     cache = radar.ScanCache(tmp_path)
     assert radar.scan_watchlist(["FAIL"], today=END, cache=cache).companies[0].error
@@ -221,9 +257,9 @@ def test_each_settings_combination_has_its_own_cache_copy(services, clock, tmp_p
     searches = len(services)
     focused = radar.SearchSettings(focus="AI chips")
     radar.scan_watchlist(["ACME"], today=END, cache=cache, settings=focused)
-    assert len(services) == searches + 1
+    assert len(services) == searches + 4
     radar.scan_watchlist(["ACME"], today=END, cache=cache, settings=focused)
     radar.scan_watchlist(["ACME"], today=END, cache=cache)
-    assert len(services) == searches + 1
+    assert len(services) == searches + 4
     files = sorted(path.name for path in (tmp_path / f"v{radar.CACHE_VERSION}" / "events").iterdir())
     assert files == ["ACME-30d-" + focused.cache_variant() + ".json", "ACME-30d.json"]
