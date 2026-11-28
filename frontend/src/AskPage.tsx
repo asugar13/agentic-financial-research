@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { api, type SearchSettings, type StockAnswer } from "./api";
 import { Sources } from "./EventPage";
 import { PriceChart } from "./PriceChart";
@@ -34,7 +34,7 @@ export function AskPage({ settings }: { settings: SearchSettings }) {
     setLoading(true);
     setError("");
     setResult(null);
-    // The question lives in the address, so a reload or a shared link asks it again (from the cache).
+    // The question lives in the address. A link only fills in the form: asking costs a search, so it waits for a click.
     const params = new URLSearchParams({ view: "ask", ticker: question.ticker, from: question.from, to: question.to, q: question.question });
     window.history.replaceState(null, "", `/?${params}`);
     try {
@@ -49,11 +49,6 @@ export function AskPage({ settings }: { settings: SearchSettings }) {
       setLoading(false);
     }
   }
-
-  // Opening a link that already carries a question answers it straight away.
-  useEffect(() => {
-    if (form.ticker && form.question) void ask(form);
-  }, []);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

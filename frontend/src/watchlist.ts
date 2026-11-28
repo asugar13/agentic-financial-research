@@ -1,4 +1,4 @@
-import type { CompanyEvent, WatchlistScan } from "./api";
+import type { CompanyEvent, MoveBrief, WatchlistScan } from "./api";
 
 export const DEFAULT_WATCHLIST = "NVDA, AAPL, TSLA, PFE, BA";
 export const LOOKBACKS = [7, 30, 90];
@@ -90,4 +90,10 @@ export function positionImpact(row: Row, prices: { date: string; close: number }
   if (!reaction || !after) return null;
   const valueAfter = shares * after.close;
   return valueAfter - valueAfter / (1 + reaction.stock_pct / 100);
+}
+
+// A move's brief, with what the page knew about the move when it asked.
+export interface MoveFinding extends MoveBrief {
+  name: string | null;
+  change_pct: number;
 }

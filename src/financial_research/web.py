@@ -18,6 +18,7 @@ from financial_research.ask import AskError, StockAnswer, ask_about_stock
 from financial_research.discover import DiscoverError, Discovery, discover_companies
 from financial_research.explain import EventExplanation, ExplainError, explain_event
 from financial_research.market import MarketError, MarketScan, scan_market
+from financial_research.move_news import MAX_MOVES, MoveBriefs, MoveTarget, find_move_briefs
 from financial_research.models import HistoricalPriceRequest, Model, ResearchReport, Text
 from financial_research.ollama_model import OllamaModel
 from financial_research.radar import (
@@ -134,6 +135,11 @@ class ExplainRequest(Model):
         return reported
 
 
+class MoveBriefsRequest(Model):
+    moves: list[MoveTarget] = Field(min_length=1, max_length=MAX_MOVES)
+    settings: SearchSettings = SearchSettings()
+
+
 class ResearchRunResponse(Model):
     id: UUID
     status: Literal["running", "succeeded", "failed"]
@@ -221,6 +227,13 @@ def create_app(runs: Path = Path("runs"), assets: Path = Path("frontend/dist")) 
             raise HTTPException(503, str(exc)) from None
         except MarketError as exc:
             raise HTTPException(502, str(exc)) from None
+
+    @app.post("/api/move-briefs", response_model=MoveBriefs)
+    def move_briefs(request: MoveBriefsRequest) -> MoveBriefs:
+        try:
+            return find_move_briefs(request.moves, settings=request.settings, cache=cache)
+        except MissingExaKey as exc:
+            raise HTTPException(503, str(exc)) from None
 
     @app.post("/api/discover", response_model=Discovery)
     def discover(request: DiscoverRequest) -> Discovery:

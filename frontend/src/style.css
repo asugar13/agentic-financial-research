@@ -765,6 +765,29 @@ a {
   color: #5b2fa3;
 }
 
+.category--move {
+  background: var(--accent);
+  color: var(--paper);
+}
+
+.category--move.category--quiet {
+  background: #eef0f4;
+  color: #3d4a5f;
+}
+
+.move-brief__items {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.move-brief__items li + li {
+  margin-top: 14px;
+}
+
+.move-brief__items p {
+  margin: 4px 0 0;
+}
+
 .move {
   white-space: nowrap;
   font-weight: 600;
@@ -1016,8 +1039,9 @@ a {
   fill: var(--paper);
   stroke: var(--accent);
   stroke-width: 1.7;
-  cursor: crosshair;
+  cursor: pointer;
 }
+
 
 .price-move:hover,
 .price-move:focus-visible,
@@ -1029,6 +1053,20 @@ a {
 
 /* A fixed three-line caption: if hovering changed the card's height, the page
    could shift under the cursor and make the hover flicker. */
+.chart-caption__ask {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.chart-caption__ask:hover {
+  text-decoration: underline;
+}
+
 .chart-caption {
   display: -webkit-box;
   -webkit-box-orient: vertical;

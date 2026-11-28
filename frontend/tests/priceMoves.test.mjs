@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { detectPriceMoves } from "../src/priceMoves.ts";
+import { detectPriceMoves, flaggedMoves, moveId, portfolioValues } from "../src/priceMoves.ts";
 
 const points = [
   { date: "2026-11-16", close: 100 },
@@ -50,4 +50,38 @@ test("does not divide by zero or bridge an invalid price", () => {
   const broken = [{ date: "2026-11-16", close: 100 }, { date: "2026-11-17", close: 0 },
     { date: "2026-11-18", close: 120 }, { date: "2026-11-19", close: NaN }];
   assert.deepEqual(detectPriceMoves(broken, 5), []);
+});
+
+const holdings = [
+  { ticker: "AAA", name: "Alpha Inc.", prices: [
+    { date: "2026-11-16", close: 100 }, { date: "2026-11-17", close: 80 }, { date: "2026-11-18", close: 81 },
+  ] },
+  { ticker: "BBB", name: "Beta Corp.", prices: [
+    { date: "2026-11-16", close: 50 }, { date: "2026-11-17", close: 50 }, { date: "2026-11-18", close: 56 },
+  ] },
+  { ticker: "CCC", name: "Not held", prices: [{ date: "2026-11-16", close: 10 }, { date: "2026-11-18", close: 9 }] },
+];
+const shares = { AAA: 1, BBB: 2 };
+
+test("values the portfolio only on days every holding traded", () => {
+  assert.deepEqual(portfolioValues(holdings, shares), [
+    { date: "2026-11-16", value: 200 }, { date: "2026-11-17", value: 180 }, { date: "2026-11-18", value: 193 },
+  ]);
+  assert.deepEqual(portfolioValues(holdings, {}), []);
+});
+
+test("flags stock and portfolio moves, largest first, and caps how many are investigated", () => {
+  const moves = flaggedMoves(holdings, shares, 5);
+  assert.deepEqual(moves.map((move) => [move.ticker, move.move_date, Math.round(move.change_pct)]),
+    [["AAA", "2026-11-17", -20], ["BBB", "2026-11-18", 12], [null, "2026-11-17", -10], ["CCC", "2026-11-18", -10],
+      [null, "2026-11-18", 7]]);
+  assert.equal(moves[0].name, "Alpha Inc.");
+  assert.equal(moves[2].name, null);
+  assert.equal(flaggedMoves(holdings, shares, 5, 2).length, 2);
+  assert.deepEqual(flaggedMoves(holdings, shares, 50), []);
+});
+
+test("identifies a move by what was searched, so the portfolio never collides with a ticker", () => {
+  assert.equal(moveId(null, "2026-11-16", "2026-11-17"), "PORTFOLIO|2026-11-16|2026-11-17");
+  assert.notEqual(moveId("AAA", "2026-11-16", "2026-11-17"), moveId("AAA", "2026-11-17", "2026-11-18"));
 });

@@ -1,6 +1,6 @@
 import { useState, type PointerEvent } from "react";
 import type { MarketEvent } from "./api";
-import { detectPriceMoves } from "./priceMoves";
+import { detectPriceMoves, type PriceMove } from "./priceMoves";
 import { formatDate, host, money, signed } from "./watchlist";
 
 const WIDTH = 720;
@@ -16,10 +16,12 @@ interface Props {
   benchmark: { date: string; close: number }[];
   events: MarketEvent[];
   moveThreshold?: number;
+  onSelectMove?: (move: PriceMove) => void;
+  moveStatus?: (move: PriceMove) => string;
 }
 
 // The value of the whole portfolio, the S&P 500 scaled to the same start, and market-wide news as dots.
-export function PortfolioChart({ values, benchmark, events, moveThreshold }: Props) {
+export function PortfolioChart({ values, benchmark, events, moveThreshold, onSelectMove, moveStatus }: Props) {
   const [active, setActive] = useState<MarketEvent | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
   const [moveDate, setMoveDate] = useState<string | null>(null);
@@ -92,8 +94,10 @@ export function PortfolioChart({ values, benchmark, events, moveThreshold }: Pro
         {moves.map((move) => (
           <rect key={move.date} x={x(move.index) - 4} y={y(move.to_close) - 4} width={8} height={8}
             transform={`rotate(45 ${x(move.index)} ${y(move.to_close)})`}
-            className={`price-move${moveDate === move.date ? " price-move--active" : ""}`} tabIndex={0} role="img"
-            aria-label={`${formatDate(move.date)}: ${signed(move.change_pct)} portfolio move. Targeted news search not run.`}
+            className={`price-move${moveDate === move.date ? " price-move--active" : ""}`} tabIndex={0} role="button"
+            aria-label={`${formatDate(move.date)}: ${signed(move.change_pct)} portfolio move. ${moveStatus?.(move) ?? "Select to investigate."}`}
+            onClick={() => onSelectMove?.(move)}
+            onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectMove?.(move); } }}
             onPointerEnter={() => { setMoveDate(move.date); setActive(null); setHovered(null); }}
             onPointerDown={() => { setMoveDate(move.date); setActive(null); setHovered(null); }}
             onFocus={() => { setMoveDate(move.date); setActive(null); setHovered(null); }} />
@@ -108,8 +112,9 @@ export function PortfolioChart({ values, benchmark, events, moveThreshold }: Pro
       </svg>
       <p className="chart-caption" aria-live="polite">
         {activeMove ? (
-          <>Portfolio move · {formatDate(activeMove.from_date)} → {formatDate(activeMove.date)} · <strong>{signed(activeMove.change_pct)}</strong>
-            {" "}({money(activeMove.to_close - activeMove.from_close, "USD", { sign: true, digits: 0 })}). Targeted news search not run.</>
+          <>Your portfolio <strong>{signed(activeMove.change_pct)}</strong>{" "}
+            ({money(activeMove.to_close - activeMove.from_close, "USD", { sign: true, digits: 0 })}) on {formatDate(activeMove.date)} ·{" "}
+            {moveStatus?.(activeMove) ?? `Close-to-close from ${formatDate(activeMove.from_date)}.`}</>
         ) : active ? (
           <>
             <span className={`category mcat--${active.category}`}>{MARKET_LABELS[active.category]}</span>
@@ -123,7 +128,7 @@ export function PortfolioChart({ values, benchmark, events, moveThreshold }: Pro
             <strong>{formatDate(point.date)}</strong> · {money(point.value, "USD")} · {signed((point.value / values[0].value - 1) * 100)} since start
             {benchmarkAt !== null && benchmarkAt !== undefined && ` · S&P 500 ${signed((benchmarkAt / values[0].value - 1) * 100)}`}
           </>
-        ) : moves.length ? `${moves.length} significant moves (diamonds) · ${events.length} market-wide events (dots). Hover for details.`
+        ) : moves.length ? `${moves.length} significant moves (diamonds) · ${events.length} market-wide events (dots). Hover a diamond for what happened.`
           : events.length ? `${events.length} market-wide events. Hover a dot to see how the market and your portfolio moved.`
           : "Click Explain with Exa to mark market-wide news on this chart."}
       </p>
