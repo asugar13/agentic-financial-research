@@ -21,18 +21,20 @@ export function describeSettings(settings: SearchSettings | undefined): string {
     settings.focus && `focus “${settings.focus}”`,
     settings.include_domains.length > 0 && `only ${settings.include_domains.join(", ")}`,
     settings.exclude_domains.length > 0 && `excluding ${settings.exclude_domains.join(", ")}`,
-    settings.num_results !== 10 && `${settings.num_results} results per company`,
+    settings.num_results !== 10 && `${settings.num_results} pages per search`,
   ].filter(Boolean).join(" · ");
 }
 
 interface Props {
+  days: number;
   settings: SettingsForm;
   filters: Filters;
   onSettings: (settings: SettingsForm) => void;
   onFilters: (filters: Filters) => void;
 }
 
-export function SearchSettingsPanel({ settings, filters, onSettings, onFilters }: Props) {
+export function SearchSettingsPanel({ days, settings, filters, onSettings, onFilters }: Props) {
+  const searches = Math.min(4, Math.max(1, Math.ceil(days / 7)));
   const customised = JSON.stringify(settings) !== JSON.stringify(DEFAULT_SETTINGS);
   const filtering = filters.hidden.length > 0 || filters.highOnly;
   const toggle = (category: EventCategory, shown: boolean) => onFilters({
@@ -56,14 +58,18 @@ export function SearchSettingsPanel({ settings, filters, onSettings, onFilters }
             <input className="form-field__input" placeholder="e.g. fool.com, seekingalpha.com"
               value={settings.exclude} onChange={(event) => onSettings({ ...settings, exclude: event.target.value })} />
           </label>
-          <label className="form-field">Results per company
+          <label className="form-field">Pages per search
             <select className="form-field__input" value={settings.results}
               onChange={(event) => onSettings({ ...settings, results: event.target.value === "25" ? 25 : 10 })}>
-              <option value={10}>10 · about $0.007 per company</option>
-              <option value={25}>25 · about $0.022 per company</option>
+              <option value={10}>10 · about ${(searches * 0.007).toFixed(3)} per company</option>
+              <option value={25}>25 · about ${(searches * 0.022).toFixed(3)} per company</option>
             </select>
           </label>
-          <p className="radar-hint">Used by the next scan. Each combination of settings is cached separately.</p>
+          <p className="radar-hint">
+            This {days}-day scan uses {searches} {searches === 1 ? "search" : "searches"} per company,
+            plus {searches} shared market {searches === 1 ? "search" : "searches"} (about ${(searches * 0.022).toFixed(3)}).
+            Results are reused for 12 hours; each combination of settings is cached separately.
+          </p>
         </fieldset>
         <fieldset className="search-settings__group">
           <legend>What the results show</legend>

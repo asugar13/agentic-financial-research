@@ -158,7 +158,7 @@ function Workspace({ config, view, onNavigate }: { config: Config; view: View; o
   </>;
   const form = (onSubmit: () => void, actions: ReactNode) => (
     <WatchlistForm watchlist={watchlist} days={days} onWatchlist={setWatchlist} onDays={setDays} onSubmit={onSubmit}
-      extra={<SearchSettingsPanel settings={settings} filters={filters} onSettings={setSettings} onFilters={setFilters} />}>
+      extra={<SearchSettingsPanel days={days} settings={settings} filters={filters} onSettings={setSettings} onFilters={setFilters} />}>
       {actions}
     </WatchlistForm>
   );

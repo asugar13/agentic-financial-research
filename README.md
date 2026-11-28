@@ -45,6 +45,19 @@ For frontend development, keep the API running and use
 `npm run dev --prefix frontend` in another terminal. Open the Vite URL it prints.
 Vite forwards `/api` requests to port 8000.
 
+## Event radar coverage
+
+**Explain with Exa** searches shorter date windows so recent headlines do not
+crowd out earlier news. A seven-day scan uses one search per company and one
+shared market search; 30- and 90-day scans use four of each. The page limit applies
+to each search, and the settings show the estimated cost before scanning.
+Completed scans are shared for 12 hours. Each saved scan's `coverage` records
+the dates searched, pages retrieved, event rows generated, rows retained or
+discarded by Python, and the provider-reported cost. New scans use `runs/cache/v2/`
+so earlier cached results do not hide the change. More events do not establish
+complete coverage or verify their accuracy; exact repeated headlines are merged,
+but differently worded reports can still describe the same development.
+
 ## Run the offline demonstration
 
 The project environment has already been installed in `.venv` in this workspace:

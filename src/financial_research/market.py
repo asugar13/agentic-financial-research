@@ -9,13 +9,14 @@ from pydantic import ValidationError
 
 from financial_research.models import Model
 from financial_research.news import exa_api_key
+from financial_research.news_coverage import SearchWindow, extraction_instructions, search_windows, window_counts
 from financial_research.radar import (
     BENCHMARK, Citation, Confidence, MissingExaKey, PricePoint, PriceReaction, ScanCache,
     _fresh, _get, _now, _optional_date, _prices, group_grounding, price_reaction,
 )
 
 MarketCategory = Literal["monetary_policy", "economic_data", "trade_policy", "geopolitics", "markets", "other"]
-# Market news is the same for everyone, so one scan per lookback serves the whole platform.
+# Market news is the same for everyone, so each windowed scan is shared for 12 hours.
 MARKET_TTL = timedelta(hours=12)
 CACHE_NAME = "MARKET"
 QUERY = ("Market-moving news for US and global stock markets: central bank and interest rate decisions, "
@@ -34,7 +35,7 @@ MARKET_SCHEMA: dict[str, Any] = {
                     "reported_date": {"type": "string", "description": "Date the news became public, YYYY-MM-DD."},
                     "category": {"type": "string", "enum": list(MarketCategory.__args__)},
                     "headline": {"type": "string", "description": "One factual sentence."},
-                    "why_it_matters": {"type": "string", "description": "One sentence on why it moved markets broadly."},
+                    "why_it_matters": {"type": "string", "description": "One sentence on its potential broad market relevance."},
                 },
                 "required": ["reported_date", "category", "headline", "why_it_matters"],
             },
@@ -66,6 +67,7 @@ class MarketScan(Model):
     benchmark: list[PricePoint] = []
     scanned_at: datetime
     stale: bool = False
+    coverage: list[SearchWindow] = []
 
 
 def parse_market_events(output: Any, *, start: date, end: date) -> list[MarketEvent]:
@@ -74,23 +76,34 @@ def parse_market_events(output: Any, *, start: date, end: date) -> list[MarketEv
         content = json.loads(content)
     rows = content.get("events", []) if isinstance(content, dict) else []
     grounding = group_grounding(output, r"events\[(\d+)\]\.\w+")
-    events = []
+    events: dict[tuple[date, str], MarketEvent] = {}
     for index, row in enumerate(rows):
         if not isinstance(row, dict):
             continue
         reported = _optional_date(row.get("reported_date"))
-        if reported is None or not start <= reported <= end or not str(row.get("headline") or "").strip():
+        headline = row.get("headline")
+        if reported is None or not start <= reported <= end or not isinstance(headline, str) or not headline.strip():
             continue
         category = row.get("category") if row.get("category") in MarketCategory.__args__ else "other"
         sources, confidence = grounding.get(str(index), ([], None))
         try:
-            events.append(MarketEvent(
-                reported_date=reported, category=category, headline=str(row["headline"]).strip(),
+            event = MarketEvent(
+                reported_date=reported, category=category, headline=headline.strip(),
                 why_it_matters=str(row.get("why_it_matters") or "").strip(), sources=sources, confidence=confidence,
-            ))
+            )
         except ValidationError:
             continue
-    return sorted(events, key=lambda event: event.reported_date, reverse=True)
+        # Collapse exact repeats without conflating different developments that share a source.
+        identity = (reported, " ".join(event.headline.casefold().split()).rstrip(".!?"))
+        if previous := events.get(identity):
+            sources = {source.url: source for source in [*previous.sources, *event.sources]}
+            levels = [level for level in (previous.confidence, event.confidence) if level is not None]
+            event = previous.model_copy(update={
+                "sources": list(sources.values()),
+                "confidence": min(levels, key=("low", "medium", "high").index) if levels else None,
+            })
+        events[identity] = event
+    return sorted(events.values(), key=lambda event: event.reported_date, reverse=True)
 
 
 def scan_market(*, days: int = 30, today: date | None = None, cache: ScanCache | None = None) -> MarketScan:
@@ -106,12 +119,22 @@ def scan_market(*, days: int = 30, today: date | None = None, cache: ScanCache |
     try:
         from exa_py import Exa
 
-        response = Exa(api_key=api_key, timeout=60).search(
-            QUERY, type="auto", category="news", num_results=25, output_schema=MARKET_SCHEMA,
-            start_published_date=datetime.combine(start, time.min, timezone.utc).isoformat(),
-            end_published_date=datetime.combine(end + timedelta(days=1), time.min, timezone.utc).isoformat(),
-        )
-        events = parse_market_events(response.output, start=start, end=end)
+        client = Exa(api_key=api_key, timeout=60)
+        events, coverage = [], []
+        # The same four-request cap applies to a 30-day or 90-day scan.
+        for first, last in search_windows(start, end):
+            response = client.search(
+                QUERY, type="auto", category="news", num_results=25, output_schema=MARKET_SCHEMA,
+                objective="Build a cited timeline of broad equity-market developments. Prioritize original economic "
+                          "releases, central-bank announcements, and contemporaneous reporting that establish facts and dates.",
+                contents={"highlights": True}, system_prompt=extraction_instructions(first, last, market=True),
+                start_published_date=datetime.combine(first, time.min, timezone.utc).isoformat(),
+                end_published_date=datetime.combine(last + timedelta(days=1), time.min, timezone.utc).isoformat(),
+            )
+            kept = parse_market_events(response.output, start=first, end=last)
+            events.extend(kept)
+            coverage.append(window_counts(response, first, last, len(kept)))
+        events.sort(key=lambda event: event.reported_date, reverse=True)
     except Exception as exc:
         # SDK errors can include response bodies; log them and show a safe message.
         logging.getLogger(__name__).exception("Exa market news scan failed")
@@ -125,7 +148,7 @@ def scan_market(*, days: int = 30, today: date | None = None, cache: ScanCache |
         events = [event.model_copy(update={"market_move": price_reaction(event.reported_date, history.prices, None)})
                   for event in events]
     scan = MarketScan(
-        start_date=start, end_date=end, events=events, scanned_at=_now(),
+        start_date=start, end_date=end, events=events, coverage=coverage, scanned_at=_now(),
         benchmark=[PricePoint(date=day, close=round(close, 4)) for day, close in sorted(history.prices.items())
                    if day >= start] if history else [],
     )
