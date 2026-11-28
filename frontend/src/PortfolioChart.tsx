@@ -1,5 +1,6 @@
 import { useState, type PointerEvent } from "react";
 import type { MarketEvent } from "./api";
+import { detectPriceMoves } from "./priceMoves";
 import { formatDate, host, money, signed } from "./watchlist";
 
 const WIDTH = 720;
@@ -14,12 +15,14 @@ interface Props {
   values: { date: string; value: number }[];
   benchmark: { date: string; close: number }[];
   events: MarketEvent[];
+  moveThreshold?: number;
 }
 
 // The value of the whole portfolio, the S&P 500 scaled to the same start, and market-wide news as dots.
-export function PortfolioChart({ values, benchmark, events }: Props) {
+export function PortfolioChart({ values, benchmark, events, moveThreshold }: Props) {
   const [active, setActive] = useState<MarketEvent | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
+  const [moveDate, setMoveDate] = useState<string | null>(null);
   if (values.length < 2) return null;
 
   const closes = new Map(benchmark.map((point) => [point.date, point.close]));
@@ -38,8 +41,11 @@ export function PortfolioChart({ values, benchmark, events }: Props) {
     value === null ? line : `${line}${line && series[index - 1] !== null ? "L" : "M"}${x(index).toFixed(1)},${y(value).toFixed(1)}`
   ), "");
 
+  const moves = moveThreshold === undefined ? [] : detectPriceMoves(values.map((point) => ({ date: point.date, close: point.value })), moveThreshold);
+  const activeMove = moves.find((move) => move.date === moveDate);
+  // News dots sit above any movement diamond on the same session.
+  const stacked = new Map<number, number>(moves.map((move) => [move.index, 1]));
   // News on a non-trading day sits on the next session, where the market reacted.
-  const stacked = new Map<number, number>();
   const dots = events.flatMap((event) => {
     let index = values.findIndex((point) => point.date >= event.reported_date);
     if (index === -1) index = values.length - 1;
@@ -54,6 +60,7 @@ export function PortfolioChart({ values, benchmark, events }: Props) {
     const index = Math.round(((position - PAD.left) / (WIDTH - PAD.left - PAD.right)) * (values.length - 1));
     setHovered(Math.max(0, Math.min(values.length - 1, index)));
     setActive(null);
+    setMoveDate(null);
   }
 
   // What the news window meant for this portfolio, using the same closes as the S&P move.
@@ -82,15 +89,28 @@ export function PortfolioChart({ values, benchmark, events }: Props) {
           </g>
         )}
         <rect className="chart-trace" x={0} y={0} width={WIDTH} height={HEIGHT - PAD.bottom} onPointerMove={trace} onPointerDown={trace} />
+        {moves.map((move) => (
+          <rect key={move.date} x={x(move.index) - 4} y={y(move.to_close) - 4} width={8} height={8}
+            transform={`rotate(45 ${x(move.index)} ${y(move.to_close)})`}
+            className={`price-move${moveDate === move.date ? " price-move--active" : ""}`} tabIndex={0} role="img"
+            aria-label={`${formatDate(move.date)}: ${signed(move.change_pct)} portfolio move. Targeted news search not run.`}
+            onPointerEnter={() => { setMoveDate(move.date); setActive(null); setHovered(null); }}
+            onPointerDown={() => { setMoveDate(move.date); setActive(null); setHovered(null); }}
+            onFocus={() => { setMoveDate(move.date); setActive(null); setHovered(null); }} />
+        ))}
         {dots.map(({ event, cx, cy }) => (
           <circle key={`${event.reported_date}-${event.headline}`} cx={cx} cy={cy} r={5} tabIndex={0}
             className={`dot mdot--${event.category}${active === event ? " dot--active" : ""}`}
             aria-label={`${formatDate(event.reported_date)}, ${MARKET_LABELS[event.category]}: ${event.headline}`}
-            onPointerEnter={() => { setActive(event); setHovered(null); }} onFocus={() => setActive(event)} />
+            onPointerEnter={() => { setActive(event); setHovered(null); setMoveDate(null); }}
+            onFocus={() => { setActive(event); setHovered(null); setMoveDate(null); }} />
         ))}
       </svg>
       <p className="chart-caption" aria-live="polite">
-        {active ? (
+        {activeMove ? (
+          <>Portfolio move · {formatDate(activeMove.from_date)} → {formatDate(activeMove.date)} · <strong>{signed(activeMove.change_pct)}</strong>
+            {" "}({money(activeMove.to_close - activeMove.from_close, "USD", { sign: true, digits: 0 })}). Targeted news search not run.</>
+        ) : active ? (
           <>
             <span className={`category mcat--${active.category}`}>{MARKET_LABELS[active.category]}</span>
             {formatDate(active.reported_date)} · {active.headline}
@@ -103,7 +123,8 @@ export function PortfolioChart({ values, benchmark, events }: Props) {
             <strong>{formatDate(point.date)}</strong> · {money(point.value, "USD")} · {signed((point.value / values[0].value - 1) * 100)} since start
             {benchmarkAt !== null && benchmarkAt !== undefined && ` · S&P 500 ${signed((benchmarkAt / values[0].value - 1) * 100)}`}
           </>
-        ) : events.length ? `${events.length} market-wide events. Hover a dot to see how the market and your portfolio moved.`
+        ) : moves.length ? `${moves.length} significant moves (diamonds) · ${events.length} market-wide events (dots). Hover for details.`
+          : events.length ? `${events.length} market-wide events. Hover a dot to see how the market and your portfolio moved.`
           : "Click Explain with Exa to mark market-wide news on this chart."}
       </p>
       <p className="portfolio-chart__legend">

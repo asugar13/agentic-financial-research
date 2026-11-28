@@ -1,10 +1,13 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { MarketScan, WatchlistPrices } from "./api";
 import { PortfolioChart } from "./PortfolioChart";
 import { PriceChart } from "./PriceChart";
-import { formatDate, money, SAMPLE_SHARES, signed, type Row } from "./watchlist";
+import { detectPriceMoves } from "./priceMoves";
+import { formatDate, money, readStored, SAMPLE_SHARES, signed, writeStored, type Row } from "./watchlist";
 
-function Summary({ prices, market }: { prices: WatchlistPrices; market: MarketScan | null }) {
+const local = () => localStorage;
+
+function Summary({ prices, market, moveThreshold }: { prices: WatchlistPrices; market: MarketScan | null; moveThreshold?: number }) {
   const held = prices.series.filter((series) => SAMPLE_SHARES[series.ticker] && series.prices.length > 1);
   if (!held.length) return null;
   const holdings = held
@@ -38,7 +41,7 @@ function Summary({ prices, market }: { prices: WatchlistPrices; market: MarketSc
           {holdings.map((holding) => `${holding.ticker} ${((holding.value / total) * 100).toFixed(0)}%`).join(" · ")}
         </p>
       </div>
-      <PortfolioChart values={values} benchmark={market?.benchmark ?? []} events={market?.events ?? []} />
+      <PortfolioChart values={values} benchmark={market?.benchmark ?? []} events={market?.events ?? []} moveThreshold={moveThreshold} />
     </section>
   );
 }
@@ -54,6 +57,18 @@ interface Props {
 }
 
 export function Portfolio({ form, notice, prices, market, rows, explained, onSelect }: Props) {
+  const [thresholdText, setThresholdText] = useState(() => String(readStored(local, "price-move-threshold", 5)));
+  const threshold = Number(thresholdText);
+  const validThreshold = Number.isFinite(threshold) && threshold > 0;
+  const moveThreshold = validThreshold ? threshold : undefined;
+  const moveCount = validThreshold ? (prices?.series ?? []).reduce((count, series) =>
+    count + detectPriceMoves(series.prices, threshold).length, 0) : 0;
+
+  // This preference only reselects markers from loaded prices; it never starts a search.
+  useEffect(() => {
+    if (validThreshold) writeStored(local, "price-move-threshold", threshold);
+  }, [threshold, validThreshold]);
+
   return (
     <>
       <section className="page-intro radar-intro">
@@ -64,7 +79,22 @@ export function Portfolio({ form, notice, prices, market, rows, explained, onSel
       </section>
       {form}
       {notice}
-      {prices && <Summary prices={prices} market={market} />}
+      <section className="move-controls" aria-label="Significant price movements">
+        <label className="move-controls__field" htmlFor="move-threshold">
+          Daily move threshold (%)
+          <input id="move-threshold" className="form-field__input move-controls__input" type="number" min="0.1" step="0.1"
+            value={thresholdText} onChange={(event) => setThresholdText(event.target.value)} aria-invalid={!validThreshold}
+            aria-describedby="move-threshold-hint" />
+        </label>
+        <p id="move-threshold-hint" className="move-controls__hint">
+          {validThreshold ? <>
+            <strong>{moveCount} holding {moveCount === 1 ? "move" : "moves"}</strong> at or above {threshold}% in either direction.
+            {" "}<span className="move-controls__symbol" aria-hidden="true" /> Diamonds mark price moves; colored dots mark news.
+            Changing this threshold makes no Exa requests.
+          </> : "Enter a positive percentage to flag significant moves."}
+        </p>
+      </section>
+      {prices && <Summary prices={prices} market={market} moveThreshold={moveThreshold} />}
       {explained && (
         <p className="radar-summary">
           {rows.length} events found by Exa · each dot marks when the news came out · Prices by Yahoo Finance
@@ -74,7 +104,7 @@ export function Portfolio({ form, notice, prices, market, rows, explained, onSel
         <div className="portfolio-grid">
           {prices.series.map((series) => (
             <PriceChart key={series.ticker} series={series} onSelect={onSelect} shares={SAMPLE_SHARES[series.ticker]}
-              events={rows.filter((row) => row.ticker === series.ticker)} />
+              events={rows.filter((row) => row.ticker === series.ticker)} moveThreshold={moveThreshold} />
           ))}
         </div>
       )}

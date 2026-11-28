@@ -1,5 +1,6 @@
 import { useState, type PointerEvent } from "react";
 import type { PriceSeries } from "./api";
+import { detectPriceMoves } from "./priceMoves";
 import { formatDate, host, money, moveLabel, positionImpact, signed, type Row } from "./watchlist";
 
 const WIDTH = 320;
@@ -10,14 +11,16 @@ interface Props {
   series: PriceSeries;
   events: Row[];
   shares?: number;
+  moveThreshold?: number;
   onSelect: (row: Row) => void;
   // Replaces the default caption, e.g. on a page where dots don't link anywhere.
   hint?: string;
 }
 
-export function PriceChart({ series, events, shares, onSelect, hint }: Props) {
+export function PriceChart({ series, events, shares, moveThreshold, onSelect, hint }: Props) {
   const [active, setActive] = useState<Row | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
+  const [moveDate, setMoveDate] = useState<string | null>(null);
   const points = series.prices;
 
   if (series.error || points.length < 2) {
@@ -38,8 +41,11 @@ export function PriceChart({ series, events, shares, onSelect, hint }: Props) {
   const line = points.map((point, index) => `${index ? "L" : "M"}${x(index).toFixed(1)},${y(point.close).toFixed(1)}`).join("");
   const area = `${line}L${x(points.length - 1).toFixed(1)},${HEIGHT - PAD.bottom}L${x(0).toFixed(1)},${HEIGHT - PAD.bottom}Z`;
 
+  const moves = moveThreshold === undefined ? [] : detectPriceMoves(points, moveThreshold);
+  const activeMove = moves.find((move) => move.date === moveDate);
+  // Reserve the line itself for a movement diamond; news dots stack above it.
+  const stacked = new Map<number, number>(moves.map((move) => [move.index, 1]));
   // News on a weekend or after the last close sits on the next available session.
-  const stacked = new Map<number, number>();
   const dots = events.flatMap((row) => {
     let index = points.findIndex((point) => point.date >= row.reported_date);
     if (index === -1) index = points.length - 1;
@@ -55,6 +61,7 @@ export function PriceChart({ series, events, shares, onSelect, hint }: Props) {
     const index = Math.round(((position - PAD.left) / (WIDTH - PAD.left - PAD.right)) * (points.length - 1));
     setHovered(Math.max(0, Math.min(points.length - 1, index)));
     setActive(null);
+    setMoveDate(null);
   }
 
   const change = series.change_pct ?? 0;
@@ -85,16 +92,29 @@ export function PriceChart({ series, events, shares, onSelect, hint }: Props) {
         )}
         <rect className="chart-trace" x={0} y={0} width={WIDTH} height={HEIGHT - PAD.bottom}
           onPointerMove={trace} onPointerDown={trace} />
+        {moves.map((move) => (
+          <rect key={move.date} x={x(move.index) - 4} y={y(move.to_close) - 4} width={8} height={8}
+            transform={`rotate(45 ${x(move.index)} ${y(move.to_close)})`}
+            className={`price-move${moveDate === move.date ? " price-move--active" : ""}`} tabIndex={0} role="img"
+            aria-label={`${formatDate(move.date)}: ${signed(move.change_pct)} price move. Targeted news search not run.`}
+            onPointerEnter={() => { setMoveDate(move.date); setActive(null); setHovered(null); }}
+            onPointerDown={() => { setMoveDate(move.date); setActive(null); setHovered(null); }}
+            onFocus={() => { setMoveDate(move.date); setActive(null); setHovered(null); }} />
+        ))}
         {dots.map(({ row, cx, cy }) => (
           <circle key={row.key} className={`dot dot--${row.category}${active?.key === row.key ? " dot--active" : ""}`}
             cx={cx} cy={cy} r={5} tabIndex={0} role="button" aria-label={`${formatDate(row.reported_date)}: ${row.headline}`}
-            onPointerEnter={() => { setActive(row); setHovered(null); }} onFocus={() => setActive(row)}
+            onPointerEnter={() => { setActive(row); setHovered(null); setMoveDate(null); }}
+            onFocus={() => { setActive(row); setHovered(null); setMoveDate(null); }}
             onClick={() => onSelect(row)}
             onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(row); } }} />
         ))}
       </svg>
       <p className="chart-caption" aria-live="polite">
-        {active ? (
+        {activeMove ? (
+          <>Price move · {formatDate(activeMove.from_date)} → {formatDate(activeMove.date)} · <strong>{signed(activeMove.change_pct)}</strong>.
+            {" "}Between consecutive available closes. Targeted news search not run.</>
+        ) : active ? (
           <>
             <span className={`category category--${active.category}`}>{active.category}</span>
             {formatDate(active.reported_date)} · {active.headline}{" "}
@@ -111,7 +131,8 @@ export function PriceChart({ series, events, shares, onSelect, hint }: Props) {
             <strong>{formatDate(point.date)}</strong> · {point.close.toFixed(2)} {series.currency ?? ""} ·{" "}
             {signed((point.close / points[0].close - 1) * 100)} since {formatDate(points[0].date)}
           </>
-        ) : hint ?? (events.length ? `${events.length} events. Hover a dot to read it, click to open it in Event radar.`
+        ) : hint ?? (moves.length ? `${moves.length} significant moves (diamonds) · ${events.length} news events (dots). Hover for details.`
+          : events.length ? `${events.length} events. Hover a dot to read it, click to open it in Event radar.`
           : "Hover the chart to see each day's close.")}
       </p>
     </article>

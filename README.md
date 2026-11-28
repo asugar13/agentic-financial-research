@@ -45,6 +45,14 @@ For frontend development, keep the API running and use
 `npm run dev --prefix frontend` in another terminal. Open the Vite URL it prints.
 Vite forwards `/api` requests to port 8000.
 
+The Portfolio tab marks close-to-close moves of at least **5%** with hollow
+diamonds. Adjust **Daily move threshold (%)** to include smaller or larger gains
+and losses; it updates the stock and portfolio charts using the loaded prices,
+without making Exa requests. Colored circles still mark news events. Hover or
+focus a diamond to see its actual price interval and change. Targeted news
+searches for these movements are the next checkpoint and are not connected yet.
+Run their calculation tests with `npm test --prefix frontend` on Node.js 22 or newer.
+
 ## Run the offline demonstration
 
 The project environment has already been installed in `.venv` in this workspace:
