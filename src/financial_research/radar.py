@@ -1,6 +1,7 @@
 """Scan a watchlist for material company events with Exa, then measure each event's price reaction."""
 
 import hashlib
+import html
 import json
 import logging
 import re
@@ -217,7 +218,8 @@ def group_grounding(output: Any, pattern: str) -> dict[str, tuple[list[Citation]
         for citation in _get(entry, "citations") or []:
             url = _get(citation, "url")
             if isinstance(url, str) and url.startswith(("https://", "http://")) and url not in citations:
-                citations[url] = Citation(title=_get(citation, "title") or url, url=url)
+                # Titles can arrive HTML-escaped ("&#39;"); store plain text and escape once when rendering.
+                citations[url] = Citation(title=html.unescape(_get(citation, "title") or url), url=url)
         level = _get(entry, "confidence")
         if level in rank and (confidence is None or rank[level] < rank[confidence]):
             confidence = level
