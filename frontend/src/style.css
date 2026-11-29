@@ -1539,6 +1539,70 @@ a {
   gap: 10px;
 }
 
+.alerts-card__recipients {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+
+.alerts-card__label {
+  margin: 0 0 8px;
+  font: 600 11px/1.5 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.alerts-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.alerts-card__none {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.alerts-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 12px;
+  border-radius: 999px;
+  background: var(--tint);
+  font-size: 14px;
+  color: var(--navy);
+}
+
+.alerts-chip button {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.alerts-chip button:hover {
+  background: var(--tint-rule);
+  color: var(--navy);
+}
+
+.alerts-card__add {
+  display: flex;
+  gap: 8px;
+  max-width: 420px;
+  margin-top: 10px;
+}
+
+.alerts-card__add .form-field__input {
+  flex: 1;
+}
+
 .alerts-card__facts {
   margin: 16px 0 0;
   padding-left: 18px;

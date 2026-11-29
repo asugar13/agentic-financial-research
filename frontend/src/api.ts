@@ -253,15 +253,23 @@ export interface AlertRun {
   holdings: string[];
   searches: number;
   stories: AlertStory[];
-  email: { id: string; subject: string; recipient: string | null; delivery: "ses" | "preview"; error: string | null } | null;
+  email: {
+    id: string; subject: string; recipients: string[]; failed: string[]; delivery: "ses" | "preview"; error: string | null;
+  } | null;
   errors: string[];
 }
 
+export interface AlertSettings {
+  enabled: boolean;
+  holdings: { ticker: string; name: string | null }[];
+  recipients: string[];
+}
+
 export interface AlertStatus {
-  settings: { enabled: boolean; holdings: { ticker: string; name: string | null }[] };
+  settings: AlertSettings;
   interval_minutes: number | null;
   next_check_at: string | null;
-  recipient: string | null;
+  sender: string | null;
   delivery: "ses" | "preview";
   runs: AlertRun[];
 }

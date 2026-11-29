@@ -132,7 +132,7 @@ The current direction is an **Exa-powered event radar for retail brokers**: a po
 - Cost: about $0.007 per company per scan.
 - Price-move briefs (`move_news.py`, `/api/move-briefs`): Explain with Exa also runs one `auto` news search per move at or above the threshold (stocks by company name, the portfolio as market-wide news), from the previous close to the day after, for one summary plus up to four cited items. At most 30 per request, largest first. Cached 12 hours under `move-briefs`, keyed by ticker, dates, name and settings. Statuses `found`, `none` and `failed` stay distinct.
 - Ask never submits on navigation: chart links only prefill the form, because asking costs a deep search.
-- News alerts (`alerts.py`, Alerts tab): one `auto` news search per holding, last two days, with `materiality` in the schema; a fixed rule emails only high, not low confidence, unsent sources, two per holding. State and email previews live in `runs/alerts/`. The schedule runs in the server only when `ALERTS_INTERVAL_MINUTES` is set; SES only when `ALERT_DELIVERY=ses`. Exa Monitors would replace the in-server schedule but need a public, signature-verified webhook.
+- News alerts (`alerts.py`, Alerts tab): one `auto` news search per holding, last two days, with `materiality` in the schema; a fixed rule emails only high, not low confidence, unsent sources, two per holding. State and email previews live in `runs/alerts/`. The schedule runs in the server only when `ALERTS_INTERVAL_MINUTES` is set; recipients are set on the Alerts page (one copy each); SES only when `ALERT_DELIVERY=ses` and `ALERT_FROM` are set. Exa Monitors would replace the in-server schedule but need a public, signature-verified webhook.
 
 ## Open items and reminders
 

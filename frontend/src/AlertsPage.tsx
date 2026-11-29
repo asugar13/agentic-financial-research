@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
-import { api, type AlertRun, type AlertStatus } from "./api";
+import { useEffect, useState, type FormEvent } from "react";
+import { api, type AlertRun, type AlertSettings, type AlertStatus } from "./api";
 import { formatDate, formatTime, host } from "./watchlist";
 
 const SEARCH_COST = 0.007;
+const MAX_RECIPIENTS = 5;
 const json = { "Content-Type": "application/json" };
 
 function RunCard({ run, open, onToggle }: { run: AlertRun; open: boolean; onToggle: () => void }) {
@@ -22,7 +23,7 @@ function RunCard({ run, open, onToggle }: { run: AlertRun; open: boolean; onTogg
             <>
               <p className="radar-hint">
                 {run.email.delivery === "ses"
-                  ? run.email.error ?? `Sent to ${run.email.recipient} through Amazon SES.`
+                  ? run.email.error ?? `Sent to ${run.email.recipients.join(", ")} through Amazon SES.`
                   : "Preview: email sending isn't set up on this server, so the email was saved here instead."}
               </p>
               <iframe className="alert-run__preview" title={`Email: ${run.email.subject}`} src={`/api/alerts/emails/${run.email.id}`}
@@ -67,6 +68,7 @@ export function AlertsPage({ holdings }: { holdings: { ticker: string; name: str
   const [busy, setBusy] = useState<"save" | "check" | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
 
   useEffect(() => {
     api<AlertStatus>("alerts").then((loaded) => { setState(loaded); setOpen(loaded.runs[0]?.id ?? null); })
@@ -78,8 +80,10 @@ export function AlertsPage({ holdings }: { holdings: { ticker: string; name: str
   const current = holdings.map((holding) => holding.ticker);
   const changed = watched.join(",") !== current.join(",");
 
-  async function save(enabled: boolean) {
-    const saved = await api<AlertStatus>("alerts/settings", { method: "PUT", headers: json, body: JSON.stringify({ enabled, holdings }) });
+  // Every change saves the whole settings object, so editing one part never resets another.
+  async function save(update: Partial<AlertSettings>) {
+    const next = { ...state!.settings, ...update };
+    const saved = await api<AlertStatus>("alerts/settings", { method: "PUT", headers: json, body: JSON.stringify(next) });
     setState(saved);
     return saved;
   }
@@ -98,7 +102,7 @@ export function AlertsPage({ holdings }: { holdings: { ticker: string; name: str
 
   // Check now always covers the current holdings; it costs one Exa search per holding.
   const checkNow = () => act("check", async () => {
-    if (changed) await save(settings?.enabled ?? false);
+    if (changed) await save({ holdings });
     const run = await api<AlertRun>("alerts/check", { method: "POST" });
     setState(await api<AlertStatus>("alerts"));
     setOpen(run.id);
@@ -112,8 +116,15 @@ export function AlertsPage({ holdings }: { holdings: { ticker: string; name: str
       : `Turn alerts on to check every ${state.interval_minutes} minutes.`;
   }
   const delivery = state?.delivery === "ses"
-    ? `Emails go to ${state.recipient} through Amazon SES.`
-    : "Email sending isn't set up on this server, so each email is saved as a preview below.";
+    ? `Emails go out through Amazon SES, from ${state.sender}.`
+    : "Email sending isn't set up on this server yet, so each email is saved as a preview below.";
+  const addRecipient = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void act("save", async () => {
+      await save({ recipients: [...settings!.recipients, draft.trim()] });
+      setDraft("");
+    });
+  };
 
   return (
     <>
@@ -137,13 +148,38 @@ export function AlertsPage({ holdings }: { holdings: { ticker: string; name: str
             </div>
             <div className="alerts-card__actions">
               <button className="button button--secondary" type="button" disabled={busy !== null || !current.length}
-                onClick={() => act("save", async () => { await save(!settings.enabled || changed); })}>
+                onClick={() => act("save", async () => { await save({ enabled: !settings.enabled || changed, holdings }); })}>
                 {settings.enabled ? (changed ? "Watch current holdings" : "Turn off") : "Turn on alerts"}
               </button>
               <button className="button button--primary" type="button" disabled={busy !== null || !current.length} onClick={checkNow}>
                 {busy === "check" ? "Checking…" : "Check now"}
               </button>
             </div>
+          </div>
+          <div className="alerts-card__recipients">
+            <p className="alerts-card__label">Send to</p>
+            <div className="alerts-card__chips">
+              {settings.recipients.length === 0 && <span className="alerts-card__none">No one yet. Add an email address.</span>}
+              {settings.recipients.map((address) => (
+                <span className="alerts-chip" key={address}>
+                  {address}
+                  <button type="button" aria-label={`Remove ${address}`} disabled={busy !== null}
+                    onClick={() => act("save", async () => {
+                      await save({ recipients: settings.recipients.filter((other) => other !== address) });
+                    })}>×</button>
+                </span>
+              ))}
+            </div>
+            {settings.recipients.length < MAX_RECIPIENTS && (
+              <form className="alerts-card__add" onSubmit={addRecipient}>
+                <input className="form-field__input" type="email" placeholder="name@example.com" aria-label="Email address"
+                  value={draft} onChange={(event) => setDraft(event.target.value)} />
+                <button className="button button--secondary" disabled={busy !== null || !draft.trim()}>Add</button>
+              </form>
+            )}
+            {state.delivery === "ses" && (
+              <p className="radar-hint">While Amazon SES is in its sandbox, each address has to be verified in AWS before it receives alerts.</p>
+            )}
           </div>
           <ul className="alerts-card__facts">
             <li>{schedule}</li>

@@ -21,6 +21,8 @@ from financial_research.radar import MAX_WORKERS, Citation, Confidence, MissingE
 # Two days of news per check: published dates are often date-only, and repeats are filtered by what was sent.
 LOOKBACK = timedelta(days=2)
 MAX_HOLDINGS = 15
+MAX_RECIPIENTS = 5
+EMAIL_ADDRESS = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 # An alert is a nudge, not a digest: at most two stories per holding in one email.
 MAX_PER_HOLDING = 2
 KEEP_RUNS = 20
@@ -67,6 +69,18 @@ class Holding(Model):
 class AlertSettings(Model):
     enabled: bool = False
     holdings: list[Holding] = Field(default=[], max_length=MAX_HOLDINGS)
+    recipients: list[str] = Field(default=[], max_length=MAX_RECIPIENTS)
+
+    @field_validator("recipients")
+    @classmethod
+    def valid_recipients(cls, recipients: list[str]) -> list[str]:
+        unique: dict[str, str] = {}
+        for address in recipients:
+            address = address.strip()
+            if len(address) > 254 or not EMAIL_ADDRESS.fullmatch(address):
+                raise ValueError("Enter valid email addresses.")
+            unique.setdefault(address.casefold(), address)
+        return list(unique.values())
 
 
 class AlertStory(Model):
@@ -84,9 +98,15 @@ class AlertStory(Model):
 class AlertEmail(Model):
     id: str
     subject: str
-    recipient: str | None
+    recipients: list[str] = []
+    failed: list[str] = []
     delivery: Literal["ses", "preview"]
     error: str | None = None
+
+    @property
+    def delivered(self) -> bool:
+        # A preview counts as delivered; with SES, at least one recipient has to get it.
+        return self.delivery == "preview" or len(self.failed) < len(self.recipients)
 
 
 class AlertRun(Model):
@@ -104,7 +124,7 @@ class AlertStatus(Model):
     settings: AlertSettings
     interval_minutes: int | None
     next_check_at: datetime | None
-    recipient: str | None
+    sender: str | None
     delivery: Literal["ses", "preview"]
     runs: list[AlertRun]
 
@@ -129,7 +149,7 @@ def mask(address: str | None) -> str | None:
 
 
 def delivery_mode() -> Literal["ses", "preview"]:
-    return "ses" if _setting("ALERT_DELIVERY") == "ses" and _setting("ALERT_EMAIL") else "preview"
+    return "ses" if _setting("ALERT_DELIVERY") == "ses" and _setting("ALERT_FROM") else "preview"
 
 
 def interval_minutes() -> int | None:
@@ -170,7 +190,12 @@ class AlertStore:
             self._write(state)
 
     def runs(self) -> list[AlertRun]:
-        return [AlertRun.model_validate(run) for run in self._read().get("runs", [])]
+        runs = self._read().get("runs", [])
+        for run in runs:
+            # Checks saved before recipients moved into the settings had a single masked "recipient".
+            if run.get("email"):
+                run["email"].pop("recipient", None)
+        return [AlertRun.model_validate(run) for run in runs]
 
     def sent_urls(self, ticker: str) -> set[str]:
         return set(self._read().get("sent", {}).get(ticker, []))
@@ -299,23 +324,32 @@ def compose(stories: list[AlertStory], holdings: list[str], app_url: str) -> tup
 def _ses_client():
     import boto3
 
-    return boto3.client("sesv2", region_name=_setting("AWS_REGION") or "eu-north-1")
+    # Locally the profile can come from .env; on the server no profile is set, so the instance role is used.
+    session = boto3.Session(profile_name=_setting("AWS_PROFILE"))
+    return session.client("sesv2", region_name=_setting("AWS_REGION") or "eu-north-1")
 
 
-def _deliver(store: AlertStore, email_id: str, subject: str, body: str, text: str) -> AlertEmail:
+def _deliver(store: AlertStore, email_id: str, subject: str, body: str, text: str, recipients: list[str]) -> AlertEmail:
     # Every email is kept as a preview, so the app can show exactly what was sent.
     store.save_email(email_id, body)
-    recipient, mode = _setting("ALERT_EMAIL"), delivery_mode()
-    email = AlertEmail(id=email_id, subject=subject, recipient=mask(recipient), delivery=mode)
-    if mode != "ses":
+    email = AlertEmail(id=email_id, subject=subject, recipients=recipients, delivery=delivery_mode())
+    if email.delivery != "ses":
         return email
-    try:
-        _ses_client().send_email(
-            FromEmailAddress=_setting("ALERT_FROM") or recipient, Destination={"ToAddresses": [recipient]},
-            Content={"Simple": {"Subject": {"Data": subject}, "Body": {"Html": {"Data": body}, "Text": {"Data": text}}}})
-    except Exception:
-        logging.getLogger(__name__).exception("Sending alert email %s failed", email_id)
-        return email.model_copy(update={"error": "The email could not be sent; the preview below shows what it said."})
+    if not recipients:
+        return email.model_copy(update={"error": "No one to send it to yet: add a recipient. The preview shows what it said."})
+    client, failed = _ses_client(), []
+    # One message per recipient, so addresses aren't shared with each other.
+    for address in recipients:
+        try:
+            client.send_email(
+                FromEmailAddress=_setting("ALERT_FROM"), Destination={"ToAddresses": [address]},
+                Content={"Simple": {"Subject": {"Data": subject}, "Body": {"Html": {"Data": body}, "Text": {"Data": text}}}})
+        except Exception:
+            logging.getLogger(__name__).exception("Sending alert email %s failed for one recipient", email_id)
+            failed.append(address)
+    if failed:
+        email = email.model_copy(update={"failed": failed, "error": (
+            f"Couldn't send to {', '.join(failed)}. While Amazon SES is in its sandbox, every address must be verified first.")})
     return email
 
 
@@ -348,11 +382,11 @@ def check_alerts(store: AlertStore, *, trigger: Literal["schedule", "manual"], n
         run_id = now.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         if chosen:
             subject, body, text = compose(chosen, tickers, _setting("APP_URL") or "http://127.0.0.1:18001")
-            email = _deliver(store, run_id, subject, body, text)
+            email = _deliver(store, run_id, subject, body, text, settings.recipients)
         run = AlertRun(id=run_id, checked_at=now, trigger=trigger, holdings=tickers, searches=len(tickers), stories=stories,
                        email=email, errors=[error for _, error in results if error])
         # A story counts as sent once its email went out (or was saved as a preview); a failed send retries next time.
-        store.record(run, chosen if email and not email.error else [])
+        store.record(run, chosen if email and email.delivered else [])
         return run
     finally:
         store.checking.release()
@@ -391,4 +425,4 @@ def status(store: AlertStore, scheduler: AlertScheduler | None) -> AlertStatus:
     settings = store.settings()
     return AlertStatus(settings=settings, interval_minutes=scheduler.minutes if scheduler else None,
                        next_check_at=scheduler.next_check_at if scheduler and settings.enabled else None,
-                       recipient=mask(_setting("ALERT_EMAIL")), delivery=delivery_mode(), runs=store.runs())
+                       sender=mask(_setting("ALERT_FROM")), delivery=delivery_mode(), runs=store.runs())

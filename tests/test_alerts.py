@@ -1,5 +1,6 @@
 """News alerts: only material, cited, unsent stories are emailed. Exa and SES are always fake here."""
 
+import json
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -114,26 +115,39 @@ def test_one_failed_search_is_reported_without_stopping_the_others(provider):
     assert run.email.subject == "NVDA: NVDA <b>regulator</b> opens probe"
 
 
-def test_ses_sends_to_the_configured_address_and_a_failed_send_retries(provider, monkeypatch):
+def test_ses_sends_each_recipient_their_own_copy_and_retries_only_when_nobody_got_it(provider, monkeypatch):
     monkeypatch.setenv("ALERT_DELIVERY", "ses")
-    monkeypatch.setenv("ALERT_EMAIL", "owner@example.com")
-    sent = []
+    monkeypatch.setenv("ALERT_FROM", "alerts@example.com")
+    store = provider["store"]
+    settings = store.settings()
+    sent, down = [], set()
 
     class Ses:
         def send_email(self, **request):
-            if provider.get("ses_down"):
+            address = request["Destination"]["ToAddresses"][0]
+            if address in down or "*" in down:
                 raise RuntimeError("Private SES error")
             sent.append(request)
 
     monkeypatch.setattr(alerts, "_ses_client", Ses)
-    provider["ses_down"] = True
-    failed = alerts.check_alerts(provider["store"], trigger="manual", now=NOW)
-    assert failed.email.error and failed.email.recipient == "o•••@example.com"
-    provider["ses_down"] = False
-    retried = alerts.check_alerts(provider["store"], trigger="schedule", now=NOW)
-    assert retried.email.delivery == "ses" and not retried.email.error
-    assert sent[0]["Destination"] == {"ToAddresses": ["owner@example.com"]} and sent[0]["FromEmailAddress"] == "owner@example.com"
-    assert "Html" in sent[0]["Content"]["Simple"]["Body"]
+    # No recipients yet: nothing is sent and nothing counts as sent.
+    nobody = alerts.check_alerts(store, trigger="manual", now=NOW)
+    assert nobody.email.error.startswith("No one to send it to") and not sent
+
+    store.save_settings(settings.model_copy(update={"recipients": ["a@example.com", "b@example.com"]}))
+    down.add("*")
+    failed = alerts.check_alerts(store, trigger="manual", now=NOW)
+    assert failed.email.failed == ["a@example.com", "b@example.com"] and "sandbox" in failed.email.error
+
+    down.clear()
+    down.add("b@example.com")
+    partly = alerts.check_alerts(store, trigger="schedule", now=NOW)
+    assert partly.email.recipients == ["a@example.com", "b@example.com"] and partly.email.failed == ["b@example.com"]
+    assert [request["Destination"] for request in sent] == [{"ToAddresses": ["a@example.com"]}]
+    assert sent[0]["FromEmailAddress"] == "alerts@example.com" and "Html" in sent[0]["Content"]["Simple"]["Body"]
+    # Someone received it, so the stories aren't emailed again.
+    again = alerts.check_alerts(store, trigger="schedule", now=NOW)
+    assert again.email is None
 
 
 def test_checks_refuse_to_start_without_holdings_a_key_or_while_another_runs(provider, monkeypatch):
@@ -159,11 +173,15 @@ def test_interval_needs_at_least_five_minutes(provider, monkeypatch):
     assert alerts.interval_minutes() is None
 
 
-def test_alert_endpoints_validate_input_mask_the_address_and_lock_down_previews(provider, monkeypatch, tmp_path):
-    monkeypatch.setenv("ALERT_EMAIL", "owner@example.com")
+def test_alert_endpoints_validate_input_mask_the_sender_and_lock_down_previews(provider, monkeypatch, tmp_path):
+    monkeypatch.setenv("ALERT_FROM", "owner@example.com")
     with TestClient(web.create_app(tmp_path / "app")) as client:
         status = client.get("/api/alerts").json()
-        assert status["recipient"] == "o•••@example.com" and status["delivery"] == "preview"
+        assert status["sender"] == "o•••@example.com" and status["delivery"] == "preview"
+        recipients = client.put("/api/alerts/settings", json={"recipients": [" a@example.com ", "A@example.com", "b@x.org"]})
+        assert recipients.json()["settings"]["recipients"] == ["a@example.com", "b@x.org"]
+        assert client.put("/api/alerts/settings", json={"recipients": ["not-an-email"]}).status_code == 422
+        assert client.put("/api/alerts/settings", json={"recipients": [f"u{i}@x.org" for i in range(6)]}).status_code == 422
         assert status["interval_minutes"] is None and status["settings"]["enabled"] is False
         assert client.post("/api/alerts/check").status_code == 409
         saved = client.put("/api/alerts/settings", json={"enabled": True, "holdings": [{"ticker": " nvda ", "name": "NVIDIA"}]})
@@ -189,3 +207,11 @@ def test_citation_titles_are_unescaped_once_and_emails_link_by_site():
     _, body, _ = alerts.compose([story], ["NVDA"], "https://app.example")
     assert '>news.example</a>' in body and 'title="Nvidia &#x27;told&#x27; markets"' in body
 
+
+def test_checks_saved_before_recipients_moved_into_settings_still_load(tmp_path):
+    (tmp_path / "state.json").write_text(json.dumps({"runs": [{
+        "id": "20261128T175053Z", "checked_at": "2026-11-28T17:50:53Z", "trigger": "manual", "holdings": ["NVDA"],
+        "searches": 1, "stories": [], "email": {"id": "20261128T175053Z", "subject": "S", "recipient": None,
+                                                "delivery": "preview", "error": None}}]}))
+    run = alerts.AlertStore(tmp_path).runs()[0]
+    assert run.email.subject == "S" and run.email.recipients == []
