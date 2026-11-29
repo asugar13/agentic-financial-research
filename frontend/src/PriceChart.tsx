@@ -113,7 +113,9 @@ export function PriceChart({ series, events, shares, moveThreshold, onSelectMove
             onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectMove?.(move); } }}
             onPointerEnter={() => { setMoveDate(move.date); setActive(null); setHovered(null); }}
             onPointerDown={() => { setMoveDate(move.date); setActive(null); setHovered(null); }}
-            onFocus={() => { setMoveDate(move.date); setActive(null); setHovered(null); }} />
+            onFocus={() => { setMoveDate(move.date); setActive(null); setHovered(null); }}>
+            <title>{`${signed(move.change_pct)} on ${formatDate(move.date)}. ${moveStatus?.(move) ?? ""}`}</title>
+          </rect>
         ))}
         {dots.map(({ row, cx, cy }) => (
           <circle key={row.key} className={`dot dot--${row.category}${active?.key === row.key ? " dot--active" : ""}`}
@@ -121,7 +123,10 @@ export function PriceChart({ series, events, shares, moveThreshold, onSelectMove
             onPointerEnter={() => { setActive(row); setHovered(null); setMoveDate(null); }}
             onFocus={() => { setActive(row); setHovered(null); setMoveDate(null); }}
             onClick={() => onSelect(row)}
-            onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(row); } }} />
+            onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(row); } }}>
+            {/* The caption has three lines; the full headline is always one hover away. */}
+            <title>{`${formatDate(row.reported_date)}: ${row.headline}`}</title>
+          </circle>
         ))}
       </svg>
       <p className="chart-caption" aria-live="polite">
@@ -130,15 +135,17 @@ export function PriceChart({ series, events, shares, moveThreshold, onSelectMove
             {moveStatus?.(activeMove) ?? `Close-to-close from ${formatDate(activeMove.from_date)}.`}</>
         ) : active ? (
           <>
+            {/* Numbers first, headline last: a long headline is what gets cut, not the move. */}
             <span className={`category category--${active.category}`}>{active.category}</span>
-            {formatDate(active.reported_date)} · {active.headline}{" "}
-            <span className={`move move--${moveLabel(active).tone}`}>{moveLabel(active).text}</span>
+            {formatDate(active.reported_date)}
+            {active.reaction && <> · <span className={`move move--${moveLabel(active).tone}`}>{moveLabel(active).text}</span></>}
             {impact !== null && (
               <span className={`move move--${Math.abs(impact) < 1 ? "flat" : impact > 0 ? "up" : "down"}`}>
                 {" "}· {money(impact, series.currency, { sign: true, digits: 0 })} on your position
               </span>
             )}
             {active.sources[0] && <span className="chart-caption__source"> · {host(active.sources[0].url)}</span>}
+            {" "}· {active.headline}
           </>
         ) : point ? (
           <>

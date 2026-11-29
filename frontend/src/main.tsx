@@ -208,6 +208,15 @@ function Workspace({ config, view, onNavigate }: { config: Config; view: View; o
     </WatchlistForm>
   );
   const busy = loading !== null || !valid;
+  // Clear only hides results in this tab; the server keeps its cache, so explaining again soon is instant and free.
+  const hasResults = Boolean(scan || market || Object.keys(briefs).length);
+  function clearResults() {
+    setScan(null);
+    setMarket(null);
+    setBriefs({});
+    setOpen(null);
+    setMoveError("");
+  }
 
   // Briefs shown in Event radar: current holdings and portfolio, inside the window, at or above the threshold.
   const windowStart = prices?.data.start_date ?? scan?.data.start_date ?? "";
@@ -260,6 +269,9 @@ function Workspace({ config, view, onNavigate }: { config: Config; view: View; o
         <button className="button button--primary" type="button" disabled={busy} onClick={runScan}>
           {loading === "scan" ? "Searching…" : "Explain with Exa"}
         </button>
+        {hasResults && (
+          <button className="button button--secondary" type="button" disabled={loading !== null} onClick={clearResults}>Clear</button>
+        )}
       </>)} />;
   }
   // Keyed by tab: a crash in one tab clears when you switch, while the shared results above survive.
