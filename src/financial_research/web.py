@@ -1,6 +1,7 @@
 """HTTP entry point for the React UI. Run with one Uvicorn worker."""
 
 import json
+from contextlib import asynccontextmanager
 from datetime import date, timedelta
 import logging
 import os
@@ -11,9 +12,14 @@ from uuid import UUID, uuid4
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field, field_validator, model_validator
 
+from financial_research.alerts import (
+    AlertError, AlertRun, AlertScheduler, AlertSettings, AlertStatus, AlertStore, check_alerts, interval_minutes,
+    status as alert_status,
+)
 from financial_research.ask import AskError, StockAnswer, ask_about_stock
 from financial_research.discover import DiscoverError, Discovery, discover_companies
 from financial_research.explain import EventExplanation, ExplainError, explain_event
@@ -163,7 +169,20 @@ def _model(mode: Mode) -> ResearchModel:
 
 
 def create_app(runs: Path = Path("runs"), assets: Path = Path("frontend/dist")) -> FastAPI:
-    app = FastAPI(title="Financial Research")
+    alerts = AlertStore(runs / "alerts")
+    minutes = interval_minutes()
+    scheduler = AlertScheduler(alerts, minutes) if minutes else None
+
+    # Hourly alert checks run inside the server, only when ALERTS_INTERVAL_MINUTES is set.
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        if scheduler:
+            scheduler.start()
+        yield
+        if scheduler:
+            scheduler.stop()
+
+    app = FastAPI(title="Financial Research", lifespan=lifespan)
     hosted = os.getenv("RESEARCH_HOSTED") == "1"
     modes = ["bedrock", "demo"] if hosted else ["ollama", "bedrock", "demo"]
     active: ResearchRunResponse | None = None
@@ -234,6 +253,32 @@ def create_app(runs: Path = Path("runs"), assets: Path = Path("frontend/dist")) 
             return find_move_briefs(request.moves, settings=request.settings, cache=cache)
         except MissingExaKey as exc:
             raise HTTPException(503, str(exc)) from None
+
+    @app.get("/api/alerts", response_model=AlertStatus)
+    def get_alerts() -> AlertStatus:
+        return alert_status(alerts, scheduler)
+
+    @app.put("/api/alerts/settings", response_model=AlertStatus)
+    def save_alert_settings(settings: AlertSettings) -> AlertStatus:
+        alerts.save_settings(settings)
+        return alert_status(alerts, scheduler)
+
+    @app.post("/api/alerts/check", response_model=AlertRun)
+    def check_now() -> AlertRun:
+        try:
+            return check_alerts(alerts, trigger="manual")
+        except MissingExaKey as exc:
+            raise HTTPException(503, str(exc)) from None
+        except AlertError as exc:
+            raise HTTPException(409, str(exc)) from None
+
+    @app.get("/api/alerts/emails/{email_id}", response_class=HTMLResponse)
+    def alert_email(email_id: str) -> HTMLResponse:
+        body = alerts.email(email_id)
+        if body is None:
+            raise HTTPException(404, "This email could not be found.")
+        # The preview only needs its own inline styles; nothing in it may run.
+        return HTMLResponse(body, headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
 
     @app.post("/api/discover", response_model=Discovery)
     def discover(request: DiscoverRequest) -> Discovery:

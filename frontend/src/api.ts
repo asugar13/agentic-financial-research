@@ -233,3 +233,43 @@ export interface MarketScan {
   scanned_at: string;
   stale: boolean;
 }
+
+export interface AlertStory {
+  ticker: string;
+  reported_date: string;
+  headline: string;
+  why_it_matters: string;
+  materiality: "high" | "medium" | "low";
+  confidence: "low" | "medium" | "high" | null;
+  sources: Citation[];
+  decision: "emailed" | "skipped";
+  reason: string;
+}
+
+export interface AlertRun {
+  id: string;
+  checked_at: string;
+  trigger: "schedule" | "manual";
+  holdings: string[];
+  searches: number;
+  stories: AlertStory[];
+  email: {
+    id: string; subject: string; recipients: string[]; failed: string[]; delivery: "ses" | "preview"; error: string | null;
+  } | null;
+  errors: string[];
+}
+
+export interface AlertSettings {
+  enabled: boolean;
+  holdings: { ticker: string; name: string | null }[];
+  recipients: string[];
+}
+
+export interface AlertStatus {
+  settings: AlertSettings;
+  interval_minutes: number | null;
+  next_check_at: string | null;
+  sender: string | null;
+  delivery: "ses" | "preview";
+  runs: AlertRun[];
+}

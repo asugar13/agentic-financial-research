@@ -1502,3 +1502,164 @@ a {
 .mcat--trade_policy { background: #fdf3dc; color: #7a5200; }
 .mcat--geopolitics { background: #fbebe7; color: #8f2a1d; }
 .mcat--markets { background: #f1eafd; color: #5b2fa3; }
+
+/* Alerts */
+
+.alerts-card {
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid var(--rule);
+  border-top: 2px solid var(--accent);
+  background: var(--paper);
+}
+
+.alerts-card__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.alerts-card__state {
+  margin: 0;
+  font-weight: 600;
+  font-size: 18px;
+}
+
+.alerts-card__holdings {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.alerts-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.alerts-card__recipients {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+
+.alerts-card__label {
+  margin: 0 0 8px;
+  font: 600 11px/1.5 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.alerts-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.alerts-card__none {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.alerts-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 12px;
+  border-radius: 999px;
+  background: var(--tint);
+  font-size: 14px;
+  color: var(--navy);
+}
+
+.alerts-chip button {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.alerts-chip button:hover {
+  background: var(--tint-rule);
+  color: var(--navy);
+}
+
+.alerts-card__add {
+  display: flex;
+  gap: 8px;
+  max-width: 420px;
+  margin-top: 10px;
+}
+
+.alerts-card__add .form-field__input {
+  flex: 1;
+}
+
+.alerts-card__facts {
+  margin: 16px 0 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.alert-run {
+  margin-bottom: 12px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.alert-run__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.alert-run__head:hover .alert-run__subject {
+  color: var(--accent);
+}
+
+.alert-run__subject {
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.alert-run__body {
+  padding: 0 16px 16px;
+}
+
+.alert-run__preview {
+  display: block;
+  width: 100%;
+  height: 520px;
+  margin-bottom: 16px;
+  border: 1px solid var(--rule);
+  background: #f6f7f9;
+}
+
+.alert-run__why {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.alert-run__reason {
+  font-size: 13px;
+  color: var(--muted);
+}

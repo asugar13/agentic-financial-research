@@ -61,6 +61,25 @@ Click any day on a stock chart for **Ask about this day**, which opens Ask with 
 question filled in; nothing is searched until you submit it.
 Run their calculation tests with `npm test --prefix frontend` on Node.js 22 or newer.
 
+### News alerts
+
+The **Alerts** tab emails you when Exa finds material news about a stock you
+hold. Each check runs one Exa search per holding over the last two days of news;
+Exa rates every story's materiality in the same structured response, and a fixed
+rule picks what to send: high materiality, solid sources, not emailed before, at
+most two stories per holding. The page lists every story with the reason it was
+sent or skipped, and shows each email as a preview. **Check now** runs a check on
+demand (about $0.007 per holding).
+
+Recipients (up to five) are added on the Alerts page; each gets their own copy.
+The server is configured in the environment or `.env`:
+
+- `ALERTS_INTERVAL_MINUTES=60` checks automatically while alerts are on.
+- `ALERT_DELIVERY=ses` and `ALERT_FROM` (a verified SES sender) send through
+  Amazon SES in the project's Region; without them, emails are only saved as
+  previews. While SES is in its sandbox, every recipient must be verified too.
+- `APP_URL` is the address the email's **Ask about this** buttons link to.
+
 ## Run the offline demonstration
 
 The project environment has already been installed in `.venv` in this workspace:
