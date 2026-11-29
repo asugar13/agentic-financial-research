@@ -130,6 +130,8 @@ The current direction is an **Exa-powered event radar for retail brokers**: a po
 - A price move runs from the last close before the news to the first close after it, minus SPY over the same days. Events close together share a window; it shows a reaction, not a cause.
 - Cache: JSON per kind, ticker, and lookback under `runs/cache/v{CACHE_VERSION}/`. Events are reused for 12 hours and prices for 30 minutes. If a live call fails, the last good copy is served with a notice. Failed scans are never cached. Bump `CACHE_VERSION` when a cached shape changes.
 - Cost: about $0.007 per company per scan.
+- Price-move briefs (`move_news.py`, `/api/move-briefs`): Explain with Exa also runs one `auto` news search per move at or above the threshold (stocks by company name, the portfolio as market-wide news), from the previous close to the day after, for one summary plus up to four cited items. At most 30 per request, largest first. Cached 12 hours under `move-briefs`, keyed by ticker, dates, name and settings. Statuses `found`, `none` and `failed` stay distinct.
+- Ask never submits on navigation: chart links only prefill the form, because asking costs a deep search.
 
 ## Open items and reminders
 

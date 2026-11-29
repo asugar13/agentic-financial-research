@@ -83,6 +83,38 @@ export interface SearchSettings {
   num_results: 10 | 25;
 }
 
+// One cited brief per significant price move. "none" means the search worked but found nothing relevant.
+export interface MoveBrief {
+  ticker: string | null;
+  from_date: string;
+  move_date: string;
+  status: "found" | "none" | "failed";
+  news: MoveNews | null;
+  error: string | null;
+}
+
+export interface MoveBriefs {
+  briefs: MoveBrief[];
+}
+
+export interface MoveNews {
+  ticker: string | null;
+  from_date: string;
+  move_date: string;
+  searched_from: string;
+  searched_to: string;
+  searched_at: string;
+  stale: boolean;
+  summary: Finding | null;
+  events: {
+    reported_date: string;
+    headline: string;
+    relevance: string;
+    sources: Citation[];
+    confidence: "low" | "medium" | "high" | null;
+  }[];
+}
+
 export interface WatchlistScan {
   start_date: string;
   end_date: string;

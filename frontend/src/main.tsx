@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import "@fontsource/dm-sans/latin-400.css";
 import "@fontsource/dm-sans/latin-600.css";
 import "@fontsource/instrument-serif/latin-400.css";
-import { api, type Config, type Discovery, type EventCategory, type MarketScan, type WatchlistPrices, type WatchlistScan } from "./api";
+import { api, type Config, type Discovery, type EventCategory, type MarketScan, type MoveBriefs, type WatchlistPrices, type WatchlistScan } from "./api";
 import { Discover } from "./Discover";
 import { Portfolio } from "./Portfolio";
 import { Radar } from "./Radar";
@@ -12,7 +12,9 @@ import { EventPage } from "./EventPage";
 import { AskPage } from "./AskPage";
 import { ResearchRun } from "./ResearchRun";
 import { WatchlistForm } from "./WatchlistForm";
-import { DEFAULT_WATCHLIST, eventRows, formatTime, parseTickers, readStored, writeStored, type Row } from "./watchlist";
+import { flaggedMoves, moveId } from "./priceMoves";
+import { DEFAULT_WATCHLIST, eventRows, formatDate, formatTime, isoDay, parseTickers, readStored, SAMPLE_SHARES, writeStored,
+  type MoveFinding, type Row } from "./watchlist";
 import "./style.css";
 
 type View = "portfolio" | "radar" | "discover" | "ask" | "event";
@@ -64,6 +66,13 @@ function Workspace({ config, view, onNavigate }: { config: Config; view: View; o
   const [open, setOpen] = useState<string | null>(null);
   const [settings, setSettings] = useState(() => readStored<SettingsForm>(local, "radar-settings", DEFAULT_SETTINGS));
   const [filters, setFilters] = useState(() => readStored<Filters>(local, "radar-filters", DEFAULT_FILTERS));
+  const [thresholdText, setThresholdText] = useState(() => String(readStored(local, "price-move-threshold", 5)));
+  // Briefs for significant moves, keyed by moveId; each Explain run refreshes the moves it flags.
+  const [briefs, setBriefs] = useState(() => readStored<Record<string, MoveFinding>>(session, "radar-move-briefs", {}));
+  const [investigating, setInvestigating] = useState(0);
+  const [moveError, setMoveError] = useState("");
+  const threshold = Number(thresholdText);
+  const validThreshold = Number.isFinite(threshold) && threshold > 0;
 
   const tickers = parseTickers(watchlist);
   const key = JSON.stringify({ tickers, days });
@@ -75,6 +84,11 @@ function Workspace({ config, view, onNavigate }: { config: Config; view: View; o
   useEffect(() => writeStored(session, "radar-market", market), [market]);
   useEffect(() => writeStored(local, "radar-settings", settings), [settings]);
   useEffect(() => writeStored(local, "radar-filters", filters), [filters]);
+  useEffect(() => writeStored(session, "radar-move-briefs", briefs), [briefs]);
+  // The threshold only changes which moves are marked; it never starts a search.
+  useEffect(() => {
+    if (validThreshold) writeStored(local, "price-move-threshold", threshold);
+  }, [threshold, validThreshold]);
 
   async function post<T>(path: string, body: unknown): Promise<T> {
     writeStored(local, "radar-watchlist", watchlist);
@@ -93,22 +107,49 @@ function Workspace({ config, view, onNavigate }: { config: Config; view: View; o
     }
   }
 
+  // One search per flagged move, over the days around it. A failure here never hides the news scans.
+  async function investigateMoves(charted: WatchlistPrices) {
+    const targets = validThreshold ? flaggedMoves(charted.series, SAMPLE_SHARES, threshold) : [];
+    if (!targets.length) return;
+    setInvestigating(targets.length);
+    try {
+      const result = await post<MoveBriefs>("move-briefs", {
+        moves: targets.map(({ ticker, name, from_date, move_date }) => ({ ticker, name, from_date, move_date })),
+        settings: settingsPayload(settings),
+      });
+      const found: Record<string, MoveFinding> = {};
+      for (const brief of result.briefs) {
+        const id = moveId(brief.ticker, brief.from_date, brief.move_date);
+        const move = targets.find((item) => moveId(item.ticker, item.from_date, item.move_date) === id);
+        if (move) found[id] = { ...brief, name: move.name, change_pct: move.change_pct };
+      }
+      setBriefs((previous) => ({ ...previous, ...found }));
+    } catch (reason) {
+      setMoveError(reason instanceof Error ? reason.message : "The price moves could not be investigated.");
+    } finally {
+      setInvestigating(0);
+    }
+  }
+
   async function runScan() {
     setLoading("scan");
     setError("");
+    setMoveError("");
     try {
       // Refresh the charts too if the watchlist changed, so dots land on matching lines.
       // Market news is shared by everyone; if it fails, the company results still show.
       const marketScan = post<MarketScan>("market", { days }).catch(() => null);
+      const charting = prices?.key === key ? Promise.resolve(prices.data) : post<WatchlistPrices>("prices", { tickers, days });
+      const moveSearch = charting.then(investigateMoves, () => undefined);
       const [scanned, charted] = await Promise.all([
-        post<WatchlistScan>("scan", { tickers, days, settings: settingsPayload(settings) }),
-        prices?.key === key ? Promise.resolve(prices.data) : post<WatchlistPrices>("prices", { tickers, days }),
+        post<WatchlistScan>("scan", { tickers, days, settings: settingsPayload(settings) }), charting,
       ]);
       setScan({ key, data: scanned });
       const scannedMarket = await marketScan;
       if (scannedMarket) setMarket({ key: String(days), data: scannedMarket });
       setPrices({ key, data: charted });
       setOpen(null);
+      await moveSearch;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The scan failed.");
     } finally {
@@ -151,8 +192,11 @@ function Workspace({ config, view, onNavigate }: { config: Config; view: View; o
     .map((series) => `${series.ticker} (${series.fetched_at ? formatTime(series.fetched_at) : "earlier"})`);
   const notice = <>
     {loading === "prices" && <p className="radar-status" role="status">Loading prices…</p>}
-    {loading === "scan" && <p className="radar-status" role="status">Searching recent news for {tickers.length} companies with Exa…</p>}
+    {loading === "scan" && <p className="radar-status" role="status">
+      Searching recent news for {tickers.length} companies{investigating > 0 && ` and ${investigating} significant price moves`} with Exa…
+    </p>}
     {error && <p className="feedback feedback--error" role="alert">{error}</p>}
+    {moveError && <p className="feedback feedback--error" role="alert">Price moves weren't investigated: {moveError}</p>}
     {staleScans.length > 0 && <p className="feedback feedback--notice">Live news search failed, so these show the most recent earlier scan: {staleScans.join(", ")}.</p>}
     {stalePrices.length > 0 && <p className="feedback feedback--notice">Live prices were unavailable, so these show earlier prices: {stalePrices.join(", ")}.</p>}
   </>;
@@ -163,6 +207,20 @@ function Workspace({ config, view, onNavigate }: { config: Config; view: View; o
     </WatchlistForm>
   );
   const busy = loading !== null || !valid;
+
+  // Briefs shown in Event radar: current holdings and portfolio, inside the window, at or above the threshold.
+  const windowStart = prices?.data.start_date ?? scan?.data.start_date ?? "";
+  const moves = Object.values(briefs)
+    .filter((brief) => (brief.ticker === null || tickers.includes(brief.ticker)) && brief.move_date >= windowStart
+      && validThreshold && Math.abs(brief.change_pct) + 1e-10 >= threshold)
+    .sort((left, right) => right.move_date.localeCompare(left.move_date) || Math.abs(right.change_pct) - Math.abs(left.change_pct));
+  // A chart date opens Ask with the question filled in; nothing is searched until the user asks.
+  function askAboutDay(ticker: string, fromDate: string, day: string) {
+    const after = isoDay(new Date(Date.parse(day + "T00:00:00Z") + 86_400_000));
+    const today = isoDay(new Date());
+    onNavigate("ask", { ticker, from: fromDate, to: after > today ? today : after,
+      q: `What happened to ${ticker} on ${formatDate(day)}, and why did the stock move?` });
+  }
 
   let content: ReactNode;
   if (view === "ask") content = <AskPage key={window.location.search} settings={settingsPayload(settings)} />;
@@ -181,11 +239,15 @@ function Workspace({ config, view, onNavigate }: { config: Config; view: View; o
   else if (view === "radar") {
     content = <Radar scan={scan?.data ?? null} rows={rows} filtered={filtered} open={open} onOpen={setOpen} notice={notice}
       onResearch={(row: Row) => onNavigate("event", { ticker: row.ticker, date: row.reported_date, headline: row.headline, category: row.category })}
+      moves={moves} onResearchStory={(ticker: string, day: string, headline: string) =>
+        onNavigate("event", { ticker, date: day, headline, category: "other" })}
       form={form(runScan, <button className="button button--primary" disabled={busy}>{loading === "scan" ? "Scanning…" : "Scan"}</button>)} />;
   } else {
     content = <Portfolio prices={prices?.data ?? null} rows={scan && scan.key === prices?.key ? rows : []}
       market={market && market.key === String(days) ? market.data : null}
-      explained={Boolean(scan && scan.key === prices?.key)} notice={notice}
+      explained={Boolean(scan && scan.key === prices?.key)} notice={notice} settings={settingsPayload(settings)}
+      thresholdText={thresholdText} onThreshold={setThresholdText} briefs={briefs}
+      onOpenMove={(id: string) => { setOpen(`move-${id}`); onNavigate("radar"); }} onAsk={askAboutDay}
       onSelect={(row: Row) => { setOpen(row.key); onNavigate("radar"); }}
       form={form(loadPrices, <>
         <button className="button button--secondary" disabled={busy}>Show prices</button>

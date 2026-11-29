@@ -1,5 +1,6 @@
-import { useState, type PointerEvent } from "react";
+import { useState, type MouseEvent, type PointerEvent } from "react";
 import type { PriceSeries } from "./api";
+import { detectPriceMoves, type PriceMove } from "./priceMoves";
 import { formatDate, host, money, moveLabel, positionImpact, signed, type Row } from "./watchlist";
 
 const WIDTH = 320;
@@ -10,14 +11,21 @@ interface Props {
   series: PriceSeries;
   events: Row[];
   shares?: number;
+  moveThreshold?: number;
+  onSelectMove?: (move: PriceMove) => void;
+  moveStatus?: (move: PriceMove) => string;
+  // Clicking a day pins it and offers to ask about it; the caller opens Ask with the question filled in.
+  onAsk?: (fromDate: string, day: string) => void;
   onSelect: (row: Row) => void;
   // Replaces the default caption, e.g. on a page where dots don't link anywhere.
   hint?: string;
 }
 
-export function PriceChart({ series, events, shares, onSelect, hint }: Props) {
+export function PriceChart({ series, events, shares, moveThreshold, onSelectMove, moveStatus, onAsk, onSelect, hint }: Props) {
   const [active, setActive] = useState<Row | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
+  const [pinned, setPinned] = useState<number | null>(null);
+  const [moveDate, setMoveDate] = useState<string | null>(null);
   const points = series.prices;
 
   if (series.error || points.length < 2) {
@@ -38,8 +46,11 @@ export function PriceChart({ series, events, shares, onSelect, hint }: Props) {
   const line = points.map((point, index) => `${index ? "L" : "M"}${x(index).toFixed(1)},${y(point.close).toFixed(1)}`).join("");
   const area = `${line}L${x(points.length - 1).toFixed(1)},${HEIGHT - PAD.bottom}L${x(0).toFixed(1)},${HEIGHT - PAD.bottom}Z`;
 
+  const moves = moveThreshold === undefined ? [] : detectPriceMoves(points, moveThreshold);
+  const activeMove = moves.find((move) => move.date === moveDate);
+  // Reserve the line itself for a movement diamond; news dots stack above it.
+  const stacked = new Map<number, number>(moves.map((move) => [move.index, 1]));
   // News on a weekend or after the last close sits on the next available session.
-  const stacked = new Map<number, number>();
   const dots = events.flatMap((row) => {
     let index = points.findIndex((point) => point.date >= row.reported_date);
     if (index === -1) index = points.length - 1;
@@ -49,17 +60,25 @@ export function PriceChart({ series, events, shares, onSelect, hint }: Props) {
   });
 
   // Map the pointer to the nearest trading day; dots sit above this layer, so they win.
-  function trace(event: PointerEvent<SVGRectElement>) {
+  function dayAt(event: PointerEvent<SVGRectElement> | MouseEvent<SVGRectElement>) {
     const box = event.currentTarget.ownerSVGElement!.getBoundingClientRect();
     const position = ((event.clientX - box.left) / box.width) * WIDTH;
     const index = Math.round(((position - PAD.left) / (WIDTH - PAD.left - PAD.right)) * (points.length - 1));
-    setHovered(Math.max(0, Math.min(points.length - 1, index)));
+    return Math.max(0, Math.min(points.length - 1, index));
+  }
+
+  function trace(event: PointerEvent<SVGRectElement>) {
+    setHovered(dayAt(event));
     setActive(null);
+    setMoveDate(null);
   }
 
   const change = series.change_pct ?? 0;
   const last = points[points.length - 1];
   const point = hovered === null ? null : points[hovered];
+  const marked = hovered ?? (onAsk ? pinned : null);
+  const pinnedPoint = onAsk && pinned !== null ? points[pinned] : null;
+  const dayChange = (index: number) => index > 0 ? signed((points[index].close / points[index - 1].close - 1) * 100) : null;
   const impact = active && shares ? positionImpact(active, points, shares) : null;
   return (
     <article className="chart-card">
@@ -77,24 +96,39 @@ export function PriceChart({ series, events, shares, onSelect, hint }: Props) {
         <path className="chart-line" d={line} />
         <text className="chart-axis" x={PAD.left} y={HEIGHT - 5}>{formatDate(points[0].date)}</text>
         <text className="chart-axis" x={WIDTH - PAD.right} y={HEIGHT - 5} textAnchor="end">{formatDate(last.date)}</text>
-        {point && hovered !== null && (
+        {marked !== null && (
           <g className="chart-hover" aria-hidden="true">
-            <line x1={x(hovered)} x2={x(hovered)} y1={PAD.top - 6} y2={HEIGHT - PAD.bottom} />
-            <circle cx={x(hovered)} cy={y(point.close)} r={3.5} />
+            <line x1={x(marked)} x2={x(marked)} y1={PAD.top - 6} y2={HEIGHT - PAD.bottom} />
+            <circle cx={x(marked)} cy={y(points[marked].close)} r={3.5} />
           </g>
         )}
         <rect className="chart-trace" x={0} y={0} width={WIDTH} height={HEIGHT - PAD.bottom}
-          onPointerMove={trace} onPointerDown={trace} />
+          onPointerMove={trace} onPointerDown={trace} onClick={(event) => setPinned(dayAt(event))} />
+        {moves.map((move) => (
+          <rect key={move.date} x={x(move.index) - 4} y={y(move.to_close) - 4} width={8} height={8}
+            transform={`rotate(45 ${x(move.index)} ${y(move.to_close)})`}
+            className={`price-move${moveDate === move.date ? " price-move--active" : ""}`} tabIndex={0} role="button"
+            aria-label={`${formatDate(move.date)}: ${signed(move.change_pct)} price move. ${moveStatus?.(move) ?? "Select to investigate."}`}
+            onClick={() => onSelectMove?.(move)}
+            onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectMove?.(move); } }}
+            onPointerEnter={() => { setMoveDate(move.date); setActive(null); setHovered(null); }}
+            onPointerDown={() => { setMoveDate(move.date); setActive(null); setHovered(null); }}
+            onFocus={() => { setMoveDate(move.date); setActive(null); setHovered(null); }} />
+        ))}
         {dots.map(({ row, cx, cy }) => (
           <circle key={row.key} className={`dot dot--${row.category}${active?.key === row.key ? " dot--active" : ""}`}
             cx={cx} cy={cy} r={5} tabIndex={0} role="button" aria-label={`${formatDate(row.reported_date)}: ${row.headline}`}
-            onPointerEnter={() => { setActive(row); setHovered(null); }} onFocus={() => setActive(row)}
+            onPointerEnter={() => { setActive(row); setHovered(null); setMoveDate(null); }}
+            onFocus={() => { setActive(row); setHovered(null); setMoveDate(null); }}
             onClick={() => onSelect(row)}
             onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(row); } }} />
         ))}
       </svg>
       <p className="chart-caption" aria-live="polite">
-        {active ? (
+        {activeMove ? (
+          <><strong>{signed(activeMove.change_pct)}</strong> on {formatDate(activeMove.date)} ·{" "}
+            {moveStatus?.(activeMove) ?? `Close-to-close from ${formatDate(activeMove.from_date)}.`}</>
+        ) : active ? (
           <>
             <span className={`category category--${active.category}`}>{active.category}</span>
             {formatDate(active.reported_date)} · {active.headline}{" "}
@@ -110,8 +144,17 @@ export function PriceChart({ series, events, shares, onSelect, hint }: Props) {
           <>
             <strong>{formatDate(point.date)}</strong> · {point.close.toFixed(2)} {series.currency ?? ""} ·{" "}
             {signed((point.close / points[0].close - 1) * 100)} since {formatDate(points[0].date)}
+            {onAsk && " · click to ask about this day"}
           </>
-        ) : hint ?? (events.length ? `${events.length} events. Hover a dot to read it, click to open it in Event radar.`
+        ) : pinnedPoint && pinned !== null ? (
+          <>
+            <strong>{formatDate(pinnedPoint.date)}</strong> · {pinnedPoint.close.toFixed(2)} {series.currency ?? ""}
+            {dayChange(pinned) && ` · ${dayChange(pinned)} on the day`} ·{" "}
+            <button className="chart-caption__ask" type="button"
+              onClick={() => onAsk!(points[Math.max(0, pinned - 1)].date, pinnedPoint.date)}>Ask about this day →</button>
+          </>
+        ) : hint ?? (moves.length ? `${moves.length} significant moves (diamonds) · ${events.length} news events (dots). Hover a diamond for what happened.`
+          : events.length ? `${events.length} events. Hover a dot to read it, click to open it in Event radar.`
           : "Hover the chart to see each day's close.")}
       </p>
     </article>

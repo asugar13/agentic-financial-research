@@ -765,6 +765,29 @@ a {
   color: #5b2fa3;
 }
 
+.category--move {
+  background: var(--accent);
+  color: var(--paper);
+}
+
+.category--move.category--quiet {
+  background: #eef0f4;
+  color: #3d4a5f;
+}
+
+.move-brief__items {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.move-brief__items li + li {
+  margin-top: 14px;
+}
+
+.move-brief__items p {
+  margin: 4px 0 0;
+}
+
 .move {
   white-space: nowrap;
   font-weight: 600;
@@ -864,6 +887,46 @@ a {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
   gap: 16px;
   margin-top: 20px;
+}
+
+/* Movement detection only uses prices that are already loaded. */
+
+.move-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.move-controls__field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.move-controls__input {
+  width: 120px;
+}
+
+.move-controls__hint {
+  flex: 1 1 260px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.move-controls__symbol {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin: 0 4px;
+  border: 1.5px solid var(--accent);
+  transform: rotate(45deg);
 }
 
 .chart-card {
@@ -972,8 +1035,38 @@ a {
   fill: #5b2fa3;
 }
 
+.price-move {
+  fill: var(--paper);
+  stroke: var(--accent);
+  stroke-width: 1.7;
+  cursor: pointer;
+}
+
+
+.price-move:hover,
+.price-move:focus-visible,
+.price-move--active {
+  stroke: var(--navy);
+  stroke-width: 2.5;
+  outline: none;
+}
+
 /* A fixed three-line caption: if hovering changed the card's height, the page
    could shift under the cursor and make the hover flicker. */
+.chart-caption__ask {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.chart-caption__ask:hover {
+  text-decoration: underline;
+}
+
 .chart-caption {
   display: -webkit-box;
   -webkit-box-orient: vertical;

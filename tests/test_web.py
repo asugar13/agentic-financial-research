@@ -14,6 +14,36 @@ from financial_research.research_model import DEMO_QUESTION
 DEMO = {"mode": "demo", "question": DEMO_QUESTION}
 
 
+def test_move_briefs_validate_every_move_before_searching(tmp_path, monkeypatch):
+    from datetime import date, timedelta
+    from financial_research.move_news import MAX_MOVES, MoveBrief, MoveBriefs
+
+    calls = []
+    today = date.today()
+
+    def search(targets, *, settings, cache):
+        calls.append(targets)
+        if any(t.ticker == "NOKEY" for t in targets):
+            raise web.MissingExaKey("Set EXA_API_KEY before researching price moves.")
+        return MoveBriefs(briefs=[MoveBrief(ticker=t.ticker, from_date=t.from_date, move_date=t.move_date,
+                                            status="failed", error="The news search failed.") for t in targets])
+
+    monkeypatch.setattr(web, "find_move_briefs", search)
+    move = {"from_date": (today - timedelta(days=3)).isoformat(), "move_date": (today - timedelta(days=1)).isoformat()}
+    with TestClient(web.create_app(tmp_path)) as client:
+        response = client.post("/api/move-briefs", json={"moves": [{**move, "ticker": " nvda "}, move]})
+        assert response.status_code == 200
+        assert [brief["ticker"] for brief in response.json()["briefs"]] == ["NVDA", None]
+        assert client.post("/api/move-briefs", json={"moves": [{**move, "ticker": "NOKEY"}]}).status_code == 503
+        count = len(calls)
+        for invalid in ({"ticker": "../bad"}, {"move_date": (today + timedelta(days=1)).isoformat()},
+                        {"from_date": move["move_date"]}, {"from_date": (today - timedelta(days=401)).isoformat()}):
+            assert client.post("/api/move-briefs", json={"moves": [{**move, **invalid}]}).status_code == 422
+        assert client.post("/api/move-briefs", json={"moves": []}).status_code == 422
+        assert client.post("/api/move-briefs", json={"moves": [move] * (MAX_MOVES + 1)}).status_code == 422
+        assert len(calls) == count
+
+
 def test_demo_run_returns_report_with_sources_and_survives_restart(tmp_path):
     with TestClient(web.create_app(tmp_path)) as client:
         response = client.post("/api/runs", json=DEMO)

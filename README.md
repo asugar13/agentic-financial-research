@@ -45,6 +45,22 @@ For frontend development, keep the API running and use
 `npm run dev --prefix frontend` in another terminal. Open the Vite URL it prints.
 Vite forwards `/api` requests to port 8000.
 
+The Portfolio tab marks close-to-close moves of at least **5%** with hollow
+diamonds. Adjust **Daily move threshold (%)** to include smaller or larger gains
+and losses; it updates the stock and portfolio charts using the loaded prices,
+without making Exa requests. Colored circles still mark news events. Hover or
+focus a diamond to see what happened. **Explain with Exa** also investigates every
+flagged move: one Exa search per move (the largest 30 at most), limited to news
+published from the previous close to the day after the move, returning a short
+summary and up to four cited news items. Stock moves search company news by name;
+portfolio moves search market-wide news. The hint shows the number of searches and
+the estimated cost before you click. Hover a diamond for the summary; click it to
+open the full brief in Event radar. Briefs are cached for 12 hours per move and
+search settings, and "nothing relevant found" is shown apart from a failed search.
+Click any day on a stock chart for **Ask about this day**, which opens Ask with the
+question filled in; nothing is searched until you submit it.
+Run their calculation tests with `npm test --prefix frontend` on Node.js 22 or newer.
+
 ## Run the offline demonstration
 
 The project environment has already been installed in `.venv` in this workspace:
