@@ -111,3 +111,6 @@ export function sentences(text: string): string[] {
   }
   return lines.filter((line) => line.trim());
 }
+
+// "1 significant move", "3 significant moves".
+export const count = (n: number, singular: string, plural = `${singular}s`) => `${n} ${n === 1 ? singular : plural}`;

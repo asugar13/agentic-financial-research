@@ -1,7 +1,7 @@
 import { useState, type PointerEvent } from "react";
 import type { MarketEvent } from "./api";
 import { detectPriceMoves, type PriceMove } from "./priceMoves";
-import { formatDate, host, money, signed } from "./watchlist";
+import { count, formatDate, host, money, signed } from "./watchlist";
 
 const WIDTH = 720;
 const HEIGHT = 170;
@@ -133,8 +133,8 @@ export function PortfolioChart({ values, benchmark, events, moveThreshold, onSel
             <strong>{formatDate(point.date)}</strong> · {money(point.value, "USD")} · {signed((point.value / values[0].value - 1) * 100)} since start
             {benchmarkAt !== null && benchmarkAt !== undefined && ` · S&P 500 ${signed((benchmarkAt / values[0].value - 1) * 100)}`}
           </>
-        ) : moves.length ? `${moves.length} significant moves (diamonds) · ${events.length} market-wide events (dots). Hover a diamond for what happened.`
-          : events.length ? `${events.length} market-wide events. Hover a dot to see how the market and your portfolio moved.`
+        ) : moves.length ? `${count(moves.length, "significant move")} (diamonds) · ${count(events.length, "market-wide event")} (dots). Hover a diamond for what happened.`
+          : events.length ? `${count(events.length, "market-wide event")}. Hover a dot to see how the market and your portfolio moved.`
           : "Click Explain with Exa to mark market-wide news on this chart."}
       </p>
       <p className="portfolio-chart__legend">
