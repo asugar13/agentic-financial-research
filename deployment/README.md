@@ -202,14 +202,6 @@ Enter the Exa key at the hidden prompt. This updates the existing runtime
 SecureString without replacing the login or FRED key, then deploys the app.
 Later releases reuse the saved key without `--configure-exa`.
 
-To send news alerts by email, first verify the sender address in Amazon SES
-(`aws sesv2 create-email-identity` in `eu-north-1`, then click the link AWS emails
-to it), and then deploy once with `--alert-sender that-address`. The address is
-saved in the runtime SecureString, not the repository. The server then checks
-hourly while alerts are switched on in the UI, and its role may send only from
-identities verified in this project and Region. While SES is in its sandbox,
-every recipient added on the Alerts page must be verified the same way.
-
 If a release fails, the script exits unsuccessfully and prints its SSM command ID.
 Inspect the result without SSH:
 

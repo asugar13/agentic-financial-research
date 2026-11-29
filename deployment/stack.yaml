@@ -137,12 +137,6 @@ Resources:
                   StringEquals:
                     kms:ViaService: !Sub 'ssm.${AWS::Region}.${AWS::URLSuffix}'
                     kms:EncryptionContext:PARAMETER_ARN: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/financial-research/${AWS::StackName}/runtime'
-              # News alerts send email through SES. Only identities verified in this project and
-              # Region can be used, and the sender address lives in the runtime settings, not here.
-              - Sid: SendAlertEmail
-                Effect: Allow
-                Action: ses:SendEmail
-                Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*'
   # Attach the role to EC2 so its SDK/CLI can obtain temporary AWS credentials.
   InstanceProfile:
     Type: AWS::IAM::InstanceProfile
