@@ -63,8 +63,7 @@ def bundle(root: Path, destination: Path) -> tuple[str, str]:
     return revision, hashlib.sha256(destination.read_bytes()).hexdigest()
 
 
-def configure(ssm, name: str, *, replace: bool = False, configure_exa: bool = False,
-              alert_sender: str | None = None) -> None:
+def configure(ssm, name: str, *, replace: bool = False, configure_exa: bool = False) -> None:
     """Ensure the application's encrypted runtime settings exist in Parameter Store.
 
     Args:
@@ -72,7 +71,6 @@ def configure(ssm, name: str, *, replace: bool = False, configure_exa: bool = Fa
         name: Full parameter name, e.g. /financial-research/financial-research/runtime.
         replace: Whether to replace the visitor login and FRED key (--configure).
         configure_exa: Whether to prompt for and save an Exa key (--configure-exa).
-        alert_sender: A verified SES sender to save for news alerts (--alert-sender).
 
     Routine releases reuse existing settings. --configure-exa updates only the
     Exa key, preserving the login and FRED key. Missing settings or --configure
@@ -87,7 +85,7 @@ def configure(ssm, name: str, *, replace: bool = False, configure_exa: bool = Fa
     if existing:
         if existing["Type"] != "SecureString":
             raise ValueError("The runtime settings parameter must be a SecureString.")
-        if not replace and not configure_exa and not alert_sender:
+        if not replace and not configure_exa:
             return
         settings = json.loads(existing["Value"])
     else:
@@ -120,12 +118,6 @@ def configure(ssm, name: str, *, replace: bool = False, configure_exa: bool = Fa
         if not exa_key or any(character in exa_key for character in "\r\n\x00"):
             raise ValueError("Provide a nonempty Exa API key on a single line.")
         settings["exa_api_key"] = exa_key
-
-    if alert_sender:
-        # Not a secret, but personal: it stays in the encrypted settings rather than the repository.
-        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", alert_sender):
-            raise ValueError("Provide the alert sender as an email address verified in SES.")
-        settings["alert_from"] = alert_sender
 
     # Store a password hash, not the password. SecureString encrypts the settings at rest.
     ssm.put_parameter(Name=name, Type="SecureString", Value=json.dumps(settings), Overwrite=True)
@@ -262,10 +254,6 @@ def main(argv=None) -> int:
         "--configure-exa", action="store_true",
         help="Save an Exa API key without replacing the existing visitor login or FRED key",
     )
-    parser.add_argument(
-        "--alert-sender", metavar="EMAIL",
-        help="Save the SES-verified sender for news alerts, keeping the existing login and keys",
-    )
     args = parser.parse_args(argv)
 
     # Validate values used in resource names and proxy configuration before calling AWS.
@@ -307,8 +295,7 @@ def main(argv=None) -> int:
             # 1. Prepare locally: create the archive from committed HEAD and reuse runtime settings.
             artifact = Path(temporary) / "release.tar.gz"
             revision, digest = bundle(ROOT, artifact)
-            configure(ssm, parameter, replace=args.configure, configure_exa=args.configure_exa,
-                      alert_sender=args.alert_sender)
+            configure(ssm, parameter, replace=args.configure, configure_exa=args.configure_exa)
 
             # 2. Ensure infrastructure exists: CloudFormation supplies EC2 and the S3 bucket.
             print("Creating or updating the reviewed CloudFormation stack…", flush=True)
