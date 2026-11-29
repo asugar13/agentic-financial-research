@@ -1,7 +1,7 @@
 import { useState, type MouseEvent, type PointerEvent } from "react";
 import type { PriceSeries } from "./api";
 import { detectPriceMoves, type PriceMove } from "./priceMoves";
-import { formatDate, host, money, moveLabel, positionImpact, signed, type Row } from "./watchlist";
+import { count, formatDate, host, money, moveLabel, positionImpact, signed, type Row } from "./watchlist";
 
 const WIDTH = 320;
 const HEIGHT = 130;
@@ -164,8 +164,8 @@ export function PriceChart({ series, events, shares, moveThreshold, onSelectMove
             <button className="chart-caption__ask" type="button"
               onClick={() => onAsk!(points[Math.max(0, pinned - 1)].date, pinnedPoint.date)}>Ask about this day →</button>
           </>
-        ) : hint ?? (moves.length ? `${moves.length} significant moves (diamonds) · ${events.length} news events (dots). Hover a diamond for what happened.`
-          : events.length ? `${events.length} events. Hover a dot to read it, click to open it in Event radar.`
+        ) : hint ?? (moves.length ? `${count(moves.length, "significant move")} (diamonds) · ${count(events.length, "news event")} (dots). Hover a diamond for what happened.`
+          : events.length ? `${count(events.length, "event")}. Hover a dot to read it, click to open it in Event radar.`
           : "Hover the chart to see each day's close.")}
       </p>
     </article>
