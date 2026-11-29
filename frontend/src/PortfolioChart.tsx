@@ -100,14 +100,18 @@ export function PortfolioChart({ values, benchmark, events, moveThreshold, onSel
             onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectMove?.(move); } }}
             onPointerEnter={() => { setMoveDate(move.date); setActive(null); setHovered(null); }}
             onPointerDown={() => { setMoveDate(move.date); setActive(null); setHovered(null); }}
-            onFocus={() => { setMoveDate(move.date); setActive(null); setHovered(null); }} />
+            onFocus={() => { setMoveDate(move.date); setActive(null); setHovered(null); }}>
+            <title>{`Portfolio ${signed(move.change_pct)} on ${formatDate(move.date)}. ${moveStatus?.(move) ?? ""}`}</title>
+          </rect>
         ))}
         {dots.map(({ event, cx, cy }) => (
           <circle key={`${event.reported_date}-${event.headline}`} cx={cx} cy={cy} r={5} tabIndex={0}
             className={`dot mdot--${event.category}${active === event ? " dot--active" : ""}`}
             aria-label={`${formatDate(event.reported_date)}, ${MARKET_LABELS[event.category]}: ${event.headline}`}
             onPointerEnter={() => { setActive(event); setHovered(null); setMoveDate(null); }}
-            onFocus={() => { setActive(event); setHovered(null); setMoveDate(null); }} />
+            onFocus={() => { setActive(event); setHovered(null); setMoveDate(null); }}>
+            <title>{`${formatDate(event.reported_date)}: ${event.headline}`}</title>
+          </circle>
         ))}
       </svg>
       <p className="chart-caption" aria-live="polite">
@@ -118,10 +122,11 @@ export function PortfolioChart({ values, benchmark, events, moveThreshold, onSel
         ) : active ? (
           <>
             <span className={`category mcat--${active.category}`}>{MARKET_LABELS[active.category]}</span>
-            {formatDate(active.reported_date)} · {active.headline}
+            {formatDate(active.reported_date)}
             {active.market_move && ` · S&P 500 ${signed(active.market_move.stock_pct)}`}
             {impact(active) !== null && ` · your portfolio ${money(impact(active)!, "USD", { sign: true, digits: 0 })}`}
             {active.sources[0] && ` · ${host(active.sources[0].url)}`}
+            {` · ${active.headline}`}
           </>
         ) : point ? (
           <>
