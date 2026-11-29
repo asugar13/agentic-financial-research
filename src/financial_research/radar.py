@@ -9,14 +9,26 @@ from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
-from typing import Any, Literal, TypeVar
+from typing import Annotated, Any, Literal, TypeVar
 from uuid import uuid4
 
-from pydantic import Field, ValidationError, field_validator
+from pydantic import AfterValidator, Field, ValidationError, field_validator
 
 from financial_research.models import HistoricalPriceRequest, Model
 from financial_research.news import exa_api_key
 from financial_research.prices import _DailyResponse, _fetch, _PriceError
+
+_LEAKED_MARKUP = re.compile(r"[`{}]")
+
+
+def clean_text(value: str) -> str:
+    """Keep the prose before any markup Exa's output occasionally leaks (e.g. `}},top_results:[...]})."""
+    found = _LEAKED_MARKUP.search(value)
+    return (value[:found.start()] if found else value).strip()
+
+
+# Text written by Exa. Cleaning on validation also fixes copies already saved in the cache.
+ExaText = Annotated[str, AfterValidator(clean_text)]
 
 Category = Literal["earnings", "guidance", "legal", "regulatory", "management", "deal", "product", "other"]
 Confidence = Literal["low", "medium", "high"]
@@ -152,8 +164,8 @@ class CompanyEvent(Model):
     reported_date: date
     scheduled_date: date | None = None
     category: Category
-    headline: str
-    why_it_matters: str
+    headline: ExaText
+    why_it_matters: ExaText
     confidence: Confidence | None = None
     sources: list[Citation] = []
     upcoming: bool = False

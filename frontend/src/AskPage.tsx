@@ -3,7 +3,7 @@ import { api, type SearchSettings, type StockAnswer } from "./api";
 import { Sources } from "./EventPage";
 import { PriceChart } from "./PriceChart";
 import { describeSettings } from "./SearchSettings";
-import { formatDate, formatTime, host, isoDay } from "./watchlist";
+import { formatDate, formatTime, host, isoDay, sentences } from "./watchlist";
 
 const EXAMPLES = [
   "Why did the stock move?",
@@ -112,7 +112,7 @@ export function AskPage({ settings }: { settings: SearchSettings }) {
               )}
               <section className="event-card" aria-labelledby="answer-title">
                 <h2 className="event-card__title" id="answer-title">{result.question}</h2>
-                <p className="event-summary">{result.answer.text}</p>
+                <div className="event-summary">{sentences(result.answer.text).map((line) => <p key={line}>{line}</p>)}</div>
                 <Sources sources={result.answer.sources} confidence={result.answer.confidence} />
                 <ol className="event-drivers">
                   {result.key_points.map((point) => (
@@ -134,6 +134,7 @@ export function AskPage({ settings }: { settings: SearchSettings }) {
             <aside className="event-side">
               {result.prices.length > 1 && (
                 <PriceChart events={[]} onSelect={() => {}} hint="Prices around the period you asked about."
+                  changeLabel={`since ${formatDate(result.prices[0].date)}`}
                   series={{
                     ticker: result.ticker, name: result.name, currency: result.currency, prices: result.prices,
                     error: null, fetched_at: null, stale: false,

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type Citation, type EventCategory, type EventExplanation, type Finding, type SearchSettings } from "./api";
 import { PriceChart } from "./PriceChart";
 import { describeSettings } from "./SearchSettings";
-import { formatDate, formatTime, host, signed, type Row } from "./watchlist";
+import { formatDate, formatTime, host, sentences, signed, type Row } from "./watchlist";
 
 interface Props {
   ticker: string;
@@ -98,7 +98,7 @@ export function EventPage({ ticker, date, headline, category, settings, onBack }
             )}
             <section className="event-card" aria-labelledby="why-title">
               <h2 className="event-card__title" id="why-title">Why it moved</h2>
-              <p className="event-summary">{result.summary.text}</p>
+              <div className="event-summary">{sentences(result.summary.text).map((line) => <p key={line}>{line}</p>)}</div>
               <Sources sources={result.summary.sources} confidence={result.summary.confidence} />
               <ol className="event-drivers">
                 {result.drivers.map((driver) => (
@@ -126,6 +126,7 @@ export function EventPage({ ticker, date, headline, category, settings, onBack }
           <aside className="event-side">
             {marker && result.prices.length > 1 && (
               <PriceChart events={[marker]} onSelect={() => {}} hint="The dot marks the day the news came out."
+                changeLabel={`since ${formatDate(result.prices[0].date)}`}
                 series={{
                   ticker, name: result.name, currency: result.currency, prices: result.prices, error: null,
                   fetched_at: null, stale: false,

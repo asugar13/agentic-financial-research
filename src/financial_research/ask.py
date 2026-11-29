@@ -22,7 +22,7 @@ CHART_PADDING = timedelta(days=7)
 ANSWER_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "answer": {"type": "string", "description": "2-4 sentences that directly answer the question, based on the sources."},
+        "answer": {"type": "string", "description": "2-3 short, plain sentences that directly answer the question, based on the sources. Give each figure once, from the most reliable source, never as a range across sources; leave the detail to key_points."},
         "key_points": {
             "type": "array",
             "description": "2-5 specific findings that support the answer, most important first.",

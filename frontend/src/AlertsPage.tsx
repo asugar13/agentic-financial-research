@@ -23,7 +23,7 @@ function RunCard({ run, open, onToggle }: { run: AlertRun; open: boolean; onTogg
             <>
               <p className="radar-hint">
                 {run.email.delivery === "ses"
-                  ? run.email.error ?? `Sent to ${run.email.recipients.join(", ")} through Amazon SES.`
+                  ? run.email.error ?? `Sent to ${run.email.recipients.join(", ")}.`
                   : "Preview: email sending isn't set up on this server, so the email was saved here instead."}
               </p>
               <iframe className="alert-run__preview" title={`Email: ${run.email.subject}`} src={`/api/alerts/emails/${run.email.id}`}
@@ -115,9 +115,6 @@ export function AlertsPage({ holdings }: { holdings: { ticker: string; name: str
       ? `Checks every ${state.interval_minutes} minutes${state.next_check_at ? `; next at ${formatTime(state.next_check_at)}` : ""}.`
       : `Turn alerts on to check every ${state.interval_minutes} minutes.`;
   }
-  const delivery = state?.delivery === "ses"
-    ? `Emails go out through Amazon SES, from ${state.sender}.`
-    : "Email sending isn't set up on this server yet, so each email is saved as a preview below.";
   const addRecipient = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     void act("save", async () => {
@@ -177,13 +174,11 @@ export function AlertsPage({ holdings }: { holdings: { ticker: string; name: str
                 <button className="button button--secondary" disabled={busy !== null || !draft.trim()}>Add</button>
               </form>
             )}
-            {state.delivery === "ses" && (
-              <p className="radar-hint">While Amazon SES is in its sandbox, each address has to be verified in AWS before it receives alerts.</p>
-            )}
           </div>
           <ul className="alerts-card__facts">
             <li>{schedule}</li>
-            <li>{delivery}</li>
+            {/* Only worth saying when nothing will actually be sent. */}
+            {state.delivery !== "ses" && <li>Sending isn't set up here, so emails are saved as previews below.</li>}
             <li>Check now: {current.length} Exa {current.length === 1 ? "search" : "searches"}, about ${cost.toFixed(3)}.</li>
           </ul>
           <p className="radar-hint">

@@ -97,3 +97,17 @@ export interface MoveFinding extends MoveBrief {
   name: string | null;
   change_pct: number;
 }
+
+// Exa runs several sentences into one paragraph; show one per line. A full stop after a
+// month, an initial or a common abbreviation ("Nov. 24", "U.S. officials") doesn't end a sentence.
+const NOT_AN_END = /(?:\b[A-Z]|\b(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Inc|Corp|Co|Ltd|vs|No|St|Mr|Ms|Dr|approx))\.$/;
+
+export function sentences(text: string): string[] {
+  const lines: string[] = [];
+  for (const part of text.split(/(?<=[.!?])\s+(?=[A-Z0-9"“(])/)) {
+    const previous = lines[lines.length - 1];
+    if (previous !== undefined && NOT_AN_END.test(previous)) lines[lines.length - 1] = `${previous} ${part}`;
+    else lines.push(part);
+  }
+  return lines.filter((line) => line.trim());
+}
