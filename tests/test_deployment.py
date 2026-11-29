@@ -128,6 +128,53 @@ def test_host_passes_exa_only_to_the_app_environment(tmp_path, exa_key):
     assert result.stdout == result.stderr == ""
 
 
+def test_alert_sender_is_saved_without_replacing_the_login_or_keys(monkeypatch):
+    ssm = client("ssm")
+    settings = {"username": "research", "password_hash": "existing-hash", "exa_api_key": "test-only-exa-key"}
+    monkeypatch.setattr("builtins.input", lambda _: pytest.fail("The login should not be replaced"))
+    sent = []
+    monkeypatch.setattr(ssm, "put_parameter", lambda **kwargs: sent.append(kwargs))
+    with Stubber(ssm) as stub:
+        stub.add_response("get_parameter", {"Parameter": {"Type": "SecureString", "Value": json.dumps(settings)}},
+                          {"Name": "/runtime", "WithDecryption": True})
+        deploy.configure(ssm, "/runtime", alert_sender="alerts@example.com")
+    assert json.loads(sent[0]["Value"]) == {**settings, "alert_from": "alerts@example.com"}
+
+
+def test_invalid_alert_sender_does_not_overwrite_runtime_settings(monkeypatch):
+    ssm = client("ssm")
+    monkeypatch.setattr(ssm, "put_parameter", lambda **kwargs: pytest.fail("Nothing should be saved"))
+    with Stubber(ssm) as stub:
+        stub.add_response("get_parameter", {"Parameter": {"Type": "SecureString", "Value": "{}"}},
+                          {"Name": "/runtime", "WithDecryption": True})
+        with pytest.raises(ValueError, match="email address"):
+            deploy.configure(ssm, "/runtime", alert_sender="not-an-email")
+
+
+def run_conversion(tmp_path, **extra):
+    settings = {"username": "research", "password_hash": bcrypt.hashpw(b"test-password", bcrypt.gensalt()).decode(), **extra}
+    (tmp_path / "settings.json").write_text(json.dumps(settings))
+    host = (Path(__file__).parents[1] / "deployment/host.sh").read_text()
+    conversion = host.split("<<'PY'\n", 1)[1].split("\nPY", 1)[0]
+    return subprocess.run([sys.executable, "-", str(tmp_path), "research.duckdns.org", "model"],
+                          input=conversion, text=True, capture_output=True)
+
+
+def test_host_turns_on_ses_alerts_only_when_a_sender_is_configured(tmp_path):
+    assert run_conversion(tmp_path).returncode == 0
+    app_env = (tmp_path / "app.env").read_text()
+    assert "ALERTS_INTERVAL_MINUTES=60\n" in app_env and "APP_URL=https://research.duckdns.org\n" in app_env
+    assert "ALERT_DELIVERY" not in app_env and "ALERT_FROM" not in app_env
+
+    assert run_conversion(tmp_path, alert_from="alerts@example.com").returncode == 0
+    app_env = (tmp_path / "app.env").read_text()
+    assert "ALERT_DELIVERY=ses\nALERT_FROM=alerts@example.com\n" in app_env
+    assert "alerts@example.com" not in (tmp_path / "proxy.env").read_text()
+
+    rejected = run_conversion(tmp_path, alert_from="alerts@example.com\nEXTRA=1")
+    assert rejected.returncode != 0 and "alert sender" in rejected.stderr
+
+
 def test_app_update_preserves_the_servers_existing_ami():
     cfn = client("cloudformation")
     base = {"StackName": "research", "TemplateBody": "template", "Capabilities": ["CAPABILITY_IAM"],
