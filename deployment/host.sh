@@ -48,6 +48,8 @@ settings = json.loads((directory / "settings.json").read_text())
 username, password_hash = settings["username"], settings["password_hash"]
 fred_key = settings.get("fred_api_key", "")
 exa_key = settings.get("exa_api_key", "")
+# Optional: the verified SES sender for news alerts. Without it, alert emails are saved as previews.
+alert_from = settings.get("alert_from", "")
 
 # The proxy needs a safe username and a bcrypt hash, not a plaintext password.
 if not re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", username):
@@ -57,9 +59,11 @@ if not re.fullmatch(r"\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}", password_hash):
 
 if fred_key and not re.fullmatch(r"[A-Fa-f0-9]{32}", fred_key):
     raise ValueError("Expected a 32-character FRED key.")
+if alert_from and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", alert_from):
+    raise ValueError("Expected an email address for the alert sender.")
 
 # Reject line breaks/NULs that could corrupt Docker's environment-file format.
-for value in (domain, model, exa_key):
+for value in (domain, model, exa_key, alert_from):
     if any(character in value for character in "\r\n\x00"):
         raise ValueError("Invalid environment value.")
 
@@ -68,6 +72,9 @@ for value in (domain, model, exa_key):
 (directory / "app.env").write_text(
     f"AWS_REGION=eu-north-1\nBEDROCK_MODEL={model}\nRESEARCH_HOSTED=1\n"
     f"FRED_API_KEY={fred_key}\nEXA_API_KEY={exa_key}\n"
+    # Alerts check hourly while switched on in the UI; email links point back at this hostname.
+    f"ALERTS_INTERVAL_MINUTES=60\nAPP_URL=https://{domain}\n"
+    + (f"ALERT_DELIVERY=ses\nALERT_FROM={alert_from}\n" if alert_from else "")
 )
 (directory / "proxy.env").write_text(
     f"APP_DOMAIN={domain}\nAPP_USERNAME={username}\nAPP_PASSWORD_HASH={password_hash}\n"
