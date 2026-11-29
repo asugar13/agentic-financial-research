@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from financial_research.models import Model
 from financial_research.news import exa_api_key
 from financial_research.radar import (
-    BENCHMARK, Citation, Confidence, MissingExaKey, PricePoint, PriceReaction, ScanCache,
+    ExaText, BENCHMARK, Citation, Confidence, MissingExaKey, PricePoint, PriceReaction, ScanCache,
     _fresh, _get, _now, _optional_date, _prices, group_grounding, price_reaction,
 )
 
@@ -51,8 +51,8 @@ class MarketError(RuntimeError):
 class MarketEvent(Model):
     reported_date: date
     category: MarketCategory
-    headline: str
-    why_it_matters: str
+    headline: ExaText
+    why_it_matters: ExaText
     sources: list[Citation] = []
     confidence: Confidence | None = None
     # The S&P 500 (SPY) from the close before the news to the first close after it.

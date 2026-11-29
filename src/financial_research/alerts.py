@@ -16,7 +16,7 @@ from pydantic import Field, field_validator
 
 from financial_research.models import Model
 from financial_research.news import exa_api_key
-from financial_research.radar import MAX_WORKERS, Citation, Confidence, MissingExaKey, _get, _now, _optional_date, group_grounding
+from financial_research.radar import MAX_WORKERS, Citation, Confidence, ExaText, MissingExaKey, _get, _now, _optional_date, group_grounding
 
 # Two days of news per check: published dates are often date-only, and repeats are filtered by what was sent.
 LOOKBACK = timedelta(days=2)
@@ -86,8 +86,8 @@ class AlertSettings(Model):
 class AlertStory(Model):
     ticker: str
     reported_date: date
-    headline: str
-    why_it_matters: str
+    headline: ExaText
+    why_it_matters: ExaText
     materiality: Materiality
     confidence: Confidence | None = None
     sources: list[Citation]

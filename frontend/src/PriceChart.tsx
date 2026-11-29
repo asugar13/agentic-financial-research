@@ -19,9 +19,11 @@ interface Props {
   onSelect: (row: Row) => void;
   // Replaces the default caption, e.g. on a page where dots don't link anywhere.
   hint?: string;
+  // Says what the header's change measures, e.g. "since 5 Nov", where it isn't obvious.
+  changeLabel?: string;
 }
 
-export function PriceChart({ series, events, shares, moveThreshold, onSelectMove, moveStatus, onAsk, onSelect, hint }: Props) {
+export function PriceChart({ series, events, shares, moveThreshold, onSelectMove, moveStatus, onAsk, onSelect, hint, changeLabel }: Props) {
   const [active, setActive] = useState<Row | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
@@ -85,7 +87,9 @@ export function PriceChart({ series, events, shares, moveThreshold, onSelectMove
       <header className="chart-card__header">
         <div><strong>{series.ticker}</strong><span>{series.name}</span></div>
         <div className="chart-card__stats">
-          <span className={`move move--${Math.abs(change) < 1 ? "flat" : change > 0 ? "up" : "down"}`}>{signed(change)}</span>
+          <span className={`move move--${Math.abs(change) < 1 ? "flat" : change > 0 ? "up" : "down"}`}>
+            {signed(change)}{changeLabel && ` ${changeLabel}`}
+          </span>
           <span>{last.close.toFixed(2)} {series.currency ?? ""}</span>
           {shares && <span>{shares} shares · {money(shares * last.close, series.currency)}</span>}
         </div>

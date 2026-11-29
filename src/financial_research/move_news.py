@@ -14,7 +14,7 @@ from financial_research.explain import Finding
 from financial_research.models import Model
 from financial_research.news import exa_api_key
 from financial_research.radar import (
-    MAX_WORKERS, Citation, Confidence, MissingExaKey, ScanCache, SearchSettings, _fresh, _get, _now, _optional_date,
+    ExaText, MAX_WORKERS, Citation, Confidence, MissingExaKey, ScanCache, SearchSettings, _fresh, _get, _now, _optional_date,
     group_grounding,
 )
 
@@ -74,8 +74,8 @@ class MoveTarget(Model):
 
 class MoveNewsItem(Model):
     reported_date: date
-    headline: str
-    relevance: str
+    headline: ExaText
+    relevance: ExaText
     sources: list[Citation]
     confidence: Confidence | None = None
 
@@ -180,6 +180,8 @@ def find_move_news(target: MoveTarget, *, settings: SearchSettings, cache: ScanC
         text = str(content.get("summary") or "").strip()
         summary_sources, summary_confidence = grounding.get("summary", ([], None))
         summary = Finding(text=text, sources=summary_sources, confidence=summary_confidence) if text and events else None
+        if summary is not None and not summary.text:
+            summary = None  # it was nothing but leaked markup
     except Exception as exc:
         logging.getLogger(__name__).exception("Move news search failed for %s on %s", label, moved)
         if cached:

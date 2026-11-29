@@ -11,7 +11,7 @@ from typing import Any
 from financial_research.models import Model
 from financial_research.news import exa_api_key
 from financial_research.radar import (
-    MAX_WORKERS, Citation, Confidence, MissingExaKey, ScanCache, _fresh, _get, _now, _prices, group_grounding,
+    ExaText, MAX_WORKERS, Citation, Confidence, MissingExaKey, ScanCache, _fresh, _get, _now, _prices, group_grounding,
 )
 
 # Company facts change slowly, so one search per request serves everyone for a day.
@@ -51,7 +51,7 @@ class DiscoveredCompany(Model):
     name: str
     ticker: str
     exchange: str | None = None
-    description: str
+    description: ExaText
     sources: list[Citation] = []
     confidence: Confidence | None = None
     last_close: float | None = None

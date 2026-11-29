@@ -1,5 +1,6 @@
 """Price-move briefs are independent of feed caches; all provider calls here are fake."""
 
+import json
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -133,3 +134,33 @@ def test_missing_key_fails_before_a_provider_request(provider, monkeypatch, tmp_
     with pytest.raises(radar.MissingExaKey):
         move_news.find_move_briefs([target()], settings=radar.SearchSettings())
     assert not provider["calls"]
+
+
+def test_markup_leaked_by_exa_is_cut_including_from_copies_saved_before_the_fix(tmp_path):
+    leaked = "Tesla fell 11% after the midterms.`}},top_results:[1,2,3]} finished{content:undefined}"
+    raw = {"ticker": "TSLA", "from_date": "2026-11-04", "move_date": "2026-11-05", "searched_from": "2026-11-04",
+           "searched_to": "2026-11-06", "searched_at": "2026-11-29T10:00:00Z",
+           "summary": {"text": leaked, "sources": [], "confidence": "high"},
+           "events": [{"reported_date": "2026-11-05", "headline": "Tesla fell.`}}", "relevance": "Midterms.", "sources": []}]}
+    news = move_news.MoveNews.model_validate(raw)
+    assert news.summary.text == "Tesla fell 11% after the midterms." and news.events[0].headline == "Tesla fell."
+
+    cache = radar.ScanCache(tmp_path)
+    path = cache._path(move_news.CACHE_KIND, "TSLA", 0, "abc")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(raw))
+    assert cache.read(move_news.CACHE_KIND, "TSLA", 0, move_news.MoveNews, "abc").summary.text.endswith("midterms.")
+
+
+def test_a_summary_that_is_only_leaked_markup_is_dropped(provider):
+    original = exa_py.Exa
+    class Leaky(original):
+        def search(self, query, **options):
+            response = super().search(query, **options)
+            response.output.content["summary"] = "`}},top_results:[1]}"
+            return response
+    exa_py.Exa = Leaky
+    try:
+        assert move_news.find_move_news(target(), settings=radar.SearchSettings()).summary is None
+    finally:
+        exa_py.Exa = original

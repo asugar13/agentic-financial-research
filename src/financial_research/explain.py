@@ -9,7 +9,7 @@ from typing import Any
 from financial_research.models import Model
 from financial_research.news import exa_api_key
 from financial_research.radar import (
-    BENCHMARK, Citation, Confidence, MissingExaKey, PricePoint, PriceReaction, ScanCache, SearchSettings,
+    ExaText, BENCHMARK, Citation, Confidence, MissingExaKey, PricePoint, PriceReaction, ScanCache, SearchSettings,
     _fresh, _get, _now, _prices, group_grounding, price_reaction,
 )
 
@@ -24,7 +24,7 @@ CHART_BEFORE, CHART_AFTER = timedelta(days=21), timedelta(days=14)
 EXPLANATION_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "summary": {"type": "string", "description": "2-3 sentences: why the stock moved around the date, based on the sources."},
+        "summary": {"type": "string", "description": "2-3 short, plain sentences: why the stock moved around the date, based on the sources. Give each figure once, from the most reliable source, never as a range across sources."},
         "drivers": {
             "type": "array",
             "description": "2-4 distinct reasons for the move, most important first.",
@@ -52,14 +52,14 @@ class ExplainError(RuntimeError):
 
 
 class Finding(Model):
-    text: str
+    text: ExaText
     sources: list[Citation] = []
     confidence: Confidence | None = None
 
 
 class Driver(Model):
-    point: str
-    evidence: str
+    point: ExaText
+    evidence: ExaText
     sources: list[Citation] = []
     confidence: Confidence | None = None
 
