@@ -175,6 +175,7 @@ def test_interval_needs_at_least_five_minutes(provider, monkeypatch):
 
 def test_alert_endpoints_validate_input_mask_the_sender_and_lock_down_previews(provider, monkeypatch, tmp_path):
     monkeypatch.setenv("ALERT_FROM", "owner@example.com")
+    monkeypatch.setattr(alerts, "_now", lambda: NOW)  # the fake news is dated; don't depend on today's date
     with TestClient(web.create_app(tmp_path / "app")) as client:
         status = client.get("/api/alerts").json()
         assert status["sender"] == "o•••@example.com" and status["delivery"] == "preview"
