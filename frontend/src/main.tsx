@@ -22,9 +22,9 @@ import "./style.css";
 type View = "portfolio" | "radar" | "upcoming" | "discover" | "ask" | "alerts" | "event";
 type Navigate = (view: View, query?: Record<string, string>) => void;
 const VIEWS: { id: View; label: string }[] = [
-  { id: "portfolio", label: "Portfolio" }, { id: "radar", label: "Event radar" }, { id: "upcoming", label: "Upcoming" },
-  { id: "discover", label: "Discover" },
-  { id: "ask", label: "Ask" }, { id: "alerts", label: "Alerts" },
+  // Left to right is the demo's story: what happened, what's happening, what's next.
+  { id: "portfolio", label: "Portfolio" }, { id: "radar", label: "Event radar" }, { id: "ask", label: "Ask" },
+  { id: "alerts", label: "Alerts" }, { id: "upcoming", label: "Upcoming" }, { id: "discover", label: "Discover" },
 ];
 // Results are kept for the browser tab, so returning from a research run keeps the table.
 interface Stored<T> { key: string; data: T }
