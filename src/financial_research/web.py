@@ -32,6 +32,7 @@ from financial_research.radar import (
 )
 from financial_research.research_model import DEMO_QUESTION, DemoModel, ResearchModel
 from financial_research.runner import run_saved_research
+from financial_research.upcoming import Holding, UpcomingError, UpcomingScan, read_cached, scan_upcoming
 
 Mode = Literal["demo", "ollama", "bedrock"]
 
@@ -112,6 +113,24 @@ class AskRequest(Model):
 
 class MarketRequest(Model):
     days: int = Field(default=30, ge=1, le=90)
+
+
+class UpcomingRequest(Model):
+    holdings: list[Holding] = Field(min_length=1, max_length=15)
+    # Opening the tab shows a saved calendar without starting a paid Agent run.
+    cached_only: bool = False
+
+    @field_validator("holdings")
+    @classmethod
+    def valid_holdings(cls, holdings: list[Holding]) -> list[Holding]:
+        unique: dict[str, Holding] = {}
+        for holding in holdings:
+            ticker = holding.ticker.strip().upper()
+            if not re.fullmatch(r"[A-Z0-9][A-Z0-9.-]{0,11}", ticker):
+                raise ValueError("Enter stock tickers such as NVDA, BRK-B, or SAP.DE.")
+            name = (holding.name or "").strip()[:120] or None
+            unique.setdefault(ticker, Holding(ticker=ticker, name=name))
+        return list(unique.values())
 
 
 class DiscoverRequest(Model):
@@ -245,6 +264,22 @@ def create_app(runs: Path = Path("runs"), assets: Path = Path("frontend/dist")) 
         except MissingExaKey as exc:
             raise HTTPException(503, str(exc)) from None
         except MarketError as exc:
+            raise HTTPException(502, str(exc)) from None
+
+    @app.post("/api/upcoming", response_model=UpcomingScan | None)
+    def upcoming(request: UpcomingRequest) -> UpcomingScan | None:
+        if request.cached_only:
+            return read_cached(request.holdings, cache=cache)
+        # Company names keep the research unambiguous; Yahoo supplies any the page didn't have (prices are cached).
+        missing = [holding.ticker for holding in request.holdings if not holding.name]
+        names = {series.ticker: series.name for series in price_history(missing, cache=cache).series} if missing else {}
+        holdings = [holding if holding.name else holding.model_copy(update={"name": names.get(holding.ticker)})
+                    for holding in request.holdings]
+        try:
+            return scan_upcoming(holdings, cache=cache)
+        except MissingExaKey as exc:
+            raise HTTPException(503, str(exc)) from None
+        except UpcomingError as exc:
             raise HTTPException(502, str(exc)) from None
 
     @app.post("/api/move-briefs", response_model=MoveBriefs)
