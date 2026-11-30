@@ -106,9 +106,10 @@ The current direction is an **Exa-powered event radar for retail brokers**: a po
 ## Layout
 
 - `src/financial_research/radar.py`: watchlist scans (one Exa structured search per company), price moves against SPY, price history, and the file cache.
+- `src/financial_research/upcoming.py`: upcoming events for the holdings and the market, from the Exa Agent API.
 - `src/financial_research/web.py`: FastAPI app. `/api/config`, `/api/prices`, `/api/scan`, `/api/runs` (agent runs); serves `frontend/dist`.
 - Research agent: `workflow.py`, `tools.py`, `research_model.py`, `bedrock_model.py`, `ollama_model.py`, `news.py`, `prices.py`, `macro.py`, `quant.py`, `runner.py`.
-- `frontend/src`: `main.tsx` (tabs, shared watchlist and scan, error boundaries), `Portfolio.tsx` and `PriceChart.tsx`, `Radar.tsx`, `ResearchForm.tsx` and `ResearchRun.tsx` (custom research and agent runs), `watchlist.ts` (shared helpers), `api.ts` (types).
+- `frontend/src`: `main.tsx` (tabs, shared watchlist and scan, error boundaries), `Portfolio.tsx` and `PriceChart.tsx`, `Radar.tsx`, `Upcoming.tsx`, `ResearchForm.tsx` and `ResearchRun.tsx` (custom research and agent runs), `watchlist.ts` (shared helpers), `api.ts` (types).
 - `deployment/`: `deploy.py`, `host.sh`, `stack.yaml`, `Caddyfile`. See `deployment/README.md`.
 
 ## Running and checking locally
@@ -133,6 +134,7 @@ The current direction is an **Exa-powered event radar for retail brokers**: a po
 - Price-move briefs (`move_news.py`, `/api/move-briefs`): Explain with Exa also runs one `auto` news search per move at or above the threshold (stocks by company name, the portfolio as market-wide news), from the previous close to the day after, for one summary plus up to four cited items. At most 30 per request, largest first. Cached 12 hours under `move-briefs`, keyed by ticker, dates, name and settings. Statuses `found`, `none` and `failed` stay distinct.
 - Ask never submits on navigation: chart links only prefill the form, because asking costs a deep search.
 - News alerts (`alerts.py`, Alerts tab): one `auto` news search per holding, last two days, with `materiality` in the schema; a fixed rule emails only high, not low confidence, unsent sources, two per holding. State and email previews live in `runs/alerts/`. The schedule runs in the server only when `ALERTS_INTERVAL_MINUTES` is set; recipients are set on the Alerts page (one copy each); SES only when `ALERT_DELIVERY=ses` and `ALERT_FROM` are set. Exa Monitors would replace the in-server schedule but need a public, signature-verified webhook.
+- Upcoming (`upcoming.py`, `/api/upcoming`, Upcoming tab) uses the Exa Agent API, not `/search`: a calendar means finding events and checking their dates against official sources (investor-relations sites, the Fed, the BLS). Companies, passed as input rows, and the market calendar are two `medium`-effort runs at the same time (about $0.10 and 30–50 seconds each). In testing, one shared run missed the Fed meeting and `low` effort missed dividends and shareholder meetings. Each company's calendar and the market's are cached for 24 hours under `upcoming`, so a run researches only what isn't cached and cost grows with tickers, not users. Opening the tab only reads the cache (`cached_only`); the button starts a paid run. The Agent API has no date filters, so dates go in the request text and out-of-window rows are dropped.
 
 ## Open items and reminders
 

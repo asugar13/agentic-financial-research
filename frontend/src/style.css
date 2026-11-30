@@ -1336,6 +1336,64 @@ select.form-field__input {
   }
 }
 
+/* Upcoming */
+
+.category--corporate {
+  background: #fdf3dc;
+  color: #7a5200;
+}
+
+.category--macro {
+  background: #e6f4ec;
+  color: #1d6b3f;
+}
+
+.upcoming-holdings {
+  flex: 1 1 320px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.upcoming-date strong,
+.upcoming-date span {
+  display: block;
+}
+
+.upcoming-date strong {
+  color: var(--navy);
+}
+
+.upcoming-date span {
+  font-size: 12px;
+}
+
+.upcoming-status {
+  margin-top: 4px;
+  font: 11px/1.8 var(--mono);
+  text-transform: uppercase;
+}
+
+.upcoming-status--confirmed {
+  color: #1d6b3f;
+}
+
+.upcoming-status--expected {
+  color: #7a5200;
+}
+
+.upcoming-why {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.upcoming-filter--on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--paper);
+}
+
 /* Discover */
 
 .discover-examples {

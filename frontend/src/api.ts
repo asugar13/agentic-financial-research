@@ -273,3 +273,25 @@ export interface AlertStatus {
   delivery: "ses" | "preview";
   runs: AlertRun[];
 }
+
+export interface UpcomingEvent {
+  ticker: string; // a holding, or "MARKET" for market-wide events
+  event_date: string;
+  date_status: "confirmed" | "expected";
+  category: "earnings" | "product" | "regulatory" | "corporate" | "macro" | "other";
+  event: string;
+  why_it_matters: string;
+  sources: Citation[];
+  confidence: Finding["confidence"];
+}
+
+export interface UpcomingScan {
+  start_date: string;
+  end_date: string;
+  tickers: string[];
+  names: Record<string, string>;
+  events: UpcomingEvent[];
+  scanned_at: string;
+  cost_dollars: number | null;
+  stale: boolean;
+}
