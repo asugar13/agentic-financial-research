@@ -315,7 +315,7 @@ def compose(stories: list[AlertStory], holdings: list[str], app_url: str) -> tup
               "Exa; not investment advice.")
     body = ('<!doctype html><html><body style="margin:0;padding:24px;background:#f6f7f9;font-family:Arial,sans-serif">'
             '<div style="max-width:600px;margin:0 auto">'
-            '<p style="margin:0 0 4px;font:600 12px monospace;letter-spacing:2px;color:#5b6474">FINANCIAL RESEARCH · ALERT</p>'
+            '<p style="margin:0 0 4px;font:600 12px monospace;letter-spacing:2px;color:#5b6474">FINEXA · ALERT</p>'
             f'<h1 style="margin:0 0 18px;font-size:22px;color:#14213d">{esc(subject)}</h1>{"".join(cards)}'
             f'<p style="font-size:12px;color:#5b6474">{esc(footer)}</p></div></body></html>')
     return subject, body, "\n\n".join(lines) + "\n\n" + footer

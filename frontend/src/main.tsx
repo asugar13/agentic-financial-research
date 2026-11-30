@@ -319,7 +319,7 @@ function App() {
           <i className="brand__bar" />
           <i className="brand__bar brand__bar--middle" />
           <i className="brand__bar brand__bar--tall" />
-        </span> Financial Research
+        </span> Finexa
       </a>
       <nav className="site-header__nav" aria-label="Sections">
         {VIEWS.map((item) => (
